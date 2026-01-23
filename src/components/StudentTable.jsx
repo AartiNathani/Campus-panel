@@ -24,51 +24,105 @@ export default function StudentTable({ students = [], onEdit, onStatusChange }) 
         onChange={(e) => setSearch(e.target.value)}
       />
 
-      <table>
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Phone</th>
-            <th>Email</th>
-            <th>Status</th>
-            <th>Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          {filtered.length === 0 ? (
+      {!search.trim() ? (
+        <div className="default-message">
+          <div style={{ 
+            textAlign: 'center', 
+            padding: '60px 20px',
+            color: '#666'
+          }}>
+            <div style={{ 
+              fontSize: '48px', 
+              marginBottom: '20px',
+              opacity: 0.5
+            }}>
+              🔍
+            </div>
+            <h3 style={{ 
+              fontSize: '24px', 
+              fontWeight: '500', 
+              color: '#00395B',
+              marginBottom: '10px'
+            }}>
+              Search for Student
+            </h3>
+            <p style={{ 
+              fontSize: '16px', 
+              color: '#666',
+              margin: 0
+            }}>
+              Enter student name or phone number to view their details
+            </p>
+          </div>
+        </div>
+      ) : (
+        <table>
+          <thead>
             <tr>
-              <td colSpan="5" style={{ textAlign: 'center', padding: '40px', color: '#999' }}>
-                No students found
-              </td>
+              <th>Name</th>
+              <th>Phone</th>
+              <th>Email</th>
+              <th>Status</th>
+              <th>Preference</th>
+              <th>Action</th>
             </tr>
-          ) : (
-            filtered.map((s) => (
-              <tr key={s.id}>
-                <td>{s.name}</td>
-                <td>{s.phone}</td>
-                <td>{s.email}</td>
-                <td>
-                  <select
-                    value={s.status || ""}
-                    onChange={(e) => handleStatusChange(s.id, e.target.value)}
-                    className="status-dropdown"
-                  >
-                    <option value="">Select Status</option>
-                    <option value="selected">Selected</option>
-                    <option value="rejected">Rejected</option>
-                  </select>
-                </td>
-                <td>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button onClick={() => onEdit(s)}>Edit</button>
-                    <button className="print-btn">Print QR</button>
-                  </div>
+          </thead>
+          <tbody>
+            {filtered.length === 0 ? (
+              <tr>
+                <td colSpan="6" style={{ textAlign: 'center', padding: '40px', color: '#999' }}>
+                  No students found
                 </td>
               </tr>
-            ))
-          )}
-        </tbody>
-      </table>
+            ) : (
+              filtered.map((s) => (
+                <tr key={s.id}>
+                  <td>{s.name}</td>
+                  <td>{s.phone}</td>
+                  <td>{s.email}</td>
+                  <td>
+                    <select
+                      value={s.status || ""}
+                      onChange={(e) => handleStatusChange(s.id, e.target.value)}
+                      className="status-dropdown"
+                    >
+                      <option value="">Select Status</option>
+                      <option value="selected">Selected</option>
+                      <option value="rejected">Rejected</option>
+                    </select>
+                  </td>
+                  <td>
+                    <select
+                      className="preference-dropdown"
+                      defaultValue=""
+                      onChange={(e) => {
+                        e.target.value = "";
+                      }}
+                    >
+                      <option value="" disabled>
+                        {s.companies && s.companies.length > 0 
+                          ? `${s.companies.length} companies selected` 
+                          : 'No preferences'}
+                      </option>
+                      {s.companies && s.companies.length > 0 && s.companies.map((company, index) => (
+                        <option key={index} value={company}>
+                          {index + 1}. {company}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button onClick={() => onEdit(s)}>Edit</button>
+                      <button className="print-btn">Print QR</button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }

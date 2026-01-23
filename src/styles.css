@@ -145,6 +145,18 @@ input[type="search"]:focus {
   box-shadow: 0 0 0 3px rgba(0, 57, 91, 0.1);
 }
 
+/* Default Message */
+.default-message {
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  margin-top: 20px;
+  min-height: 300px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 /* Table Styles */
 table {
   width: 100%;
@@ -217,6 +229,41 @@ td:last-child {
 
 .status-dropdown option {
   padding: 8px;
+}
+
+.preference-dropdown {
+  padding: 8px 12px;
+  border: 2px solid #e0e0e0;
+  border-radius: 6px;
+  font-size: 14px;
+  background-color: #f8f9fa;
+  color: #333;
+  cursor: pointer;
+  min-width: 200px;
+  max-width: 250px;
+  transition: all 0.3s ease;
+}
+
+.preference-dropdown:hover {
+  border-color: #00395B;
+  background-color: white;
+}
+
+.preference-dropdown:focus {
+  outline: none;
+  border-color: #00395B;
+  box-shadow: 0 0 0 3px rgba(0, 57, 91, 0.1);
+  background-color: white;
+}
+
+.preference-dropdown option {
+  padding: 6px 8px;
+  background-color: white;
+}
+
+.preference-dropdown option:first-child {
+  color: #666;
+  font-style: italic;
 }
 
 /* Button Styles */
@@ -337,6 +384,79 @@ button:disabled {
   margin-bottom: 4px;
 }
 
+/* Company Checkboxes */
+.company-checkboxes {
+  max-height: 200px;
+  overflow-y: auto;
+  border: 2px solid #e0e0e0;
+  border-radius: 8px;
+  padding: 12px;
+  background-color: #fafbfc;
+}
+
+.company-checkbox-label {
+  display: flex;
+  align-items: center;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  background-color: white;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  border: 2px solid transparent;
+}
+
+.company-checkbox-label:hover {
+  background-color: #f0f2f5;
+  border-color: #00395B;
+}
+
+.company-checkbox-label:last-child {
+  margin-bottom: 0;
+}
+
+.company-checkbox-label input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin-right: 12px;
+  cursor: pointer;
+  accent-color: #5B9821;
+}
+
+.company-checkbox-label input[type="checkbox"]:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.company-checkbox-label input[type="checkbox"]:checked + span {
+  font-weight: 500;
+  color: #00395B;
+}
+
+.company-checkbox-label span {
+  font-size: 14px;
+  color: #333;
+  user-select: none;
+}
+
+.company-checkboxes::-webkit-scrollbar {
+  width: 6px;
+}
+
+.company-checkboxes::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 4px;
+}
+
+.company-checkboxes::-webkit-scrollbar-thumb {
+  background: #00395B;
+  border-radius: 4px;
+}
+
+.company-checkboxes::-webkit-scrollbar-thumb:hover {
+  background: #002d47;
+}
+
 .modal select[multiple] {
   min-height: 150px;
   padding: 8px;
@@ -374,6 +494,26 @@ button:disabled {
 
 .modal button:last-of-type:hover {
   background-color: #5a6268;
+}
+
+.modal button.print-qr-btn {
+  background-color: #5B9821;
+  color: white;
+}
+
+.modal button.print-qr-btn:hover {
+  background-color: #4d8019;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(91, 152, 33, 0.3);
+}
+
+.modal button.print-qr-btn:disabled {
+  background-color: #ccc;
+  color: #666;
+  cursor: not-allowed;
+  opacity: 0.6;
+  transform: none;
+  box-shadow: none;
 }
 
 .login {

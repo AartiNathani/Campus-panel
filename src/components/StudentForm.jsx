@@ -1,5 +1,20 @@
 import { useState, useEffect } from "react";
 
+const ALL_COMPANIES = [
+  "TCS",
+  "Infosys",
+  "Wipro",
+  "Accenture",
+  "Capgemini",
+  "IBM",
+  "Microsoft",
+  "Google",
+  "Amazon",
+  "Oracle",
+  "Cognizant",
+  "Tech Mahindra"
+];
+
 export default function StudentForm({ onClose, onSave, initialData = null, isEditMode = false }) {
   const [formData, setFormData] = useState({
     name: "",
@@ -8,6 +23,7 @@ export default function StudentForm({ onClose, onSave, initialData = null, isEdi
     companies: []
   });
   const [errors, setErrors] = useState({});
+  const [companySearch, setCompanySearch] = useState("");
 
   useEffect(() => {
     if (initialData) {
@@ -56,12 +72,50 @@ export default function StudentForm({ onClose, onSave, initialData = null, isEdi
     }
   };
 
-  const handleCompanyChange = (e) => {
-    const selectedOptions = Array.from(e.target.selectedOptions, option => option.value);
-    setFormData(prev => ({
-      ...prev,
-      companies: selectedOptions
-    }));
+  const handleCompanyToggle = (companyName) => {
+    setFormData(prev => {
+      const currentCompanies = prev.companies || [];
+      const isSelected = currentCompanies.includes(companyName);
+      
+      let newCompanies;
+      if (isSelected) {
+        // Remove company if already selected
+        newCompanies = currentCompanies.filter(c => c !== companyName);
+      } else {
+        // Add company if not selected (max 6)
+        if (currentCompanies.length >= 6) {
+          return prev; // Don't allow more than 6
+        }
+        newCompanies = [...currentCompanies, companyName];
+      }
+      
+      return {
+        ...prev,
+        companies: newCompanies
+      };
+    });
+    
+    // Clear error when user selects/deselects
+    if (errors.companies) {
+      setErrors(prev => ({
+        ...prev,
+        companies: ""
+      }));
+    }
+  };
+
+  const filteredCompanies = ALL_COMPANIES.filter(company =>
+    company.toLowerCase().includes(companySearch.toLowerCase())
+  );
+
+  // Check if form is completely filled and valid
+  const isFormValid = () => {
+    return (
+      formData.name.trim() !== "" &&
+      validatePhone(formData.phone) &&
+      validateEmail(formData.email) &&
+      formData.companies.length === 6
+    );
   };
 
   const handleSubmit = (e) => {
@@ -85,6 +139,11 @@ export default function StudentForm({ onClose, onSave, initialData = null, isEdi
       newErrors.email = "Email is required";
     } else if (!validateEmail(formData.email)) {
       newErrors.email = "Please enter a valid email address";
+    }
+
+    // Company validation - exactly 6 companies required
+    if (!formData.companies || formData.companies.length !== 6) {
+      newErrors.companies = "Please select exactly 6 companies";
     }
 
     if (Object.keys(newErrors).length > 0) {
@@ -150,24 +209,56 @@ export default function StudentForm({ onClose, onSave, initialData = null, isEdi
 
           <div>
             <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: '#333' }}>
-              Company Preferences
+              Company Preferences <span style={{ color: '#666', fontWeight: '400' }}>(Select 6 companies)</span>
             </label>
-            <select multiple onChange={handleCompanyChange} value={formData.companies}>
-              <option value="TCS">TCS</option>
-              <option value="Infosys">Infosys</option>
-              <option value="Wipro">Wipro</option>
-              <option value="Accenture">Accenture</option>
-              <option value="Capgemini">Capgemini</option>
-              <option value="IBM">IBM</option>
-            </select>
-            <small style={{ display: 'block', marginTop: '4px', color: '#666' }}>
-              Hold Ctrl/Cmd to select multiple companies
-            </small>
+            <input
+              type="text"
+              placeholder="Search companies..."
+              value={companySearch}
+              onChange={(e) => setCompanySearch(e.target.value)}
+              style={{
+                width: '100%',
+                padding: '10px 14px',
+                marginBottom: '12px',
+                border: '2px solid #e0e0e0',
+                borderRadius: '6px',
+                fontSize: '14px'
+              }}
+            />
+            <div className="company-checkboxes">
+              {filteredCompanies.length === 0 ? (
+                <div style={{ padding: '12px', color: '#999', textAlign: 'center' }}>
+                  No companies found
+                </div>
+              ) : (
+                filteredCompanies.map((company) => (
+                  <label key={company} className="company-checkbox-label">
+                    <input
+                      type="checkbox"
+                      checked={formData.companies.includes(company)}
+                      onChange={() => handleCompanyToggle(company)}
+                      disabled={!formData.companies.includes(company) && formData.companies.length >= 6}
+                    />
+                    <span>{company}</span>
+                  </label>
+                ))
+              )}
+            </div>
+            <div style={{ marginTop: '8px', fontSize: '13px', color: '#666' }}>
+              Selected: {formData.companies.length} / 6
+            </div>
+            {errors.companies && <span className="error-message">{errors.companies}</span>}
           </div>
 
           <div style={{ display: 'flex', gap: '12px', marginTop: '8px' }}>
             <button type="submit">{isEditMode ? "Update" : "Save"}</button>
-            <button type="button" disabled>Print QR (Later)</button>
+            <button 
+              type="button" 
+              disabled={!isFormValid()}
+              className={isFormValid() ? "print-qr-btn" : ""}
+            >
+              Print QR
+            </button>
             <button type="button" onClick={onClose}>Close</button>
           </div>
         </form>
