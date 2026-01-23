@@ -295,6 +295,9 @@ export default function CampusPanel() {
           setCreateInitialData(null);
           setShowForm(true);
         }}
+        onHelpDesk={() => {
+          navigate("/helpdesk");
+        }}
       />
       <div className="content">
         <div
