@@ -1,13 +1,42 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-export default function StudentTable({ students = [], onEdit, onStatusChange }) {
+export default function StudentTable({
+  students = [],
+  onEdit,
+  onStatusChange,
+  onSearch,
+  onCreateFromSearch,
+  isSearching = false,
+  searchError = "",
+}) {
   const [search, setSearch] = useState("");
+  const onSearchRef = useRef(onSearch);
 
-  const filtered = students.filter(
-    s =>
-      s.name.toLowerCase().includes(search.toLowerCase()) ||
-      s.phone.includes(search)
-  );
+  useEffect(() => {
+    onSearchRef.current = onSearch;
+  }, [onSearch]);
+
+  useEffect(() => {
+    const q = search.trim();
+    if (!onSearchRef.current) return;
+
+    const t = setTimeout(() => {
+      onSearchRef.current?.(q);
+    }, 1000); // run search 1s after typing stops
+    return () => clearTimeout(t);
+  }, [search]);
+
+  const filtered = useMemo(() => {
+    // When backend search is wired, parent will pass `students` already filtered.
+    // Fallback local filter if onSearch not provided.
+    if (onSearch) return students;
+    return students.filter(
+      (s) =>
+        (s.name || "").toLowerCase().includes(search.toLowerCase()) ||
+        (s.phone || "").includes(search) ||
+        (s.email || "").toLowerCase().includes(search.toLowerCase())
+    );
+  }, [students, search, onSearch]);
 
   const handleStatusChange = (studentId, newStatus) => {
     if (onStatusChange) {
@@ -19,7 +48,7 @@ export default function StudentTable({ students = [], onEdit, onStatusChange }) 
     <div>
       <input
         type="text"
-        placeholder="Search by name or phone"
+        placeholder="Search by name / phone / email"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
@@ -56,7 +85,24 @@ export default function StudentTable({ students = [], onEdit, onStatusChange }) 
           </div>
         </div>
       ) : (
-        <table>
+        <>
+          {isSearching && (
+            <div style={{ padding: "10px 0", color: "#666", fontSize: 14 }}>
+              Searching...
+            </div>
+          )}
+          {/* Intentionally hide raw backend/technical errors for a cleaner UI */}
+          {filtered.length === 0 && !isSearching && onCreateFromSearch && (
+            <div style={{ padding: "10px 0 18px" }}>
+              <div style={{ color: "#666", fontSize: 14, marginBottom: 10 }}>
+                No student found for: <strong>{search.trim()}</strong>
+              </div>
+              <button onClick={() => onCreateFromSearch(search.trim())} className="print-btn">
+                Register New Student
+              </button>
+            </div>
+          )}
+          <table>
           <thead>
             <tr>
               <th>Name</th>
@@ -76,17 +122,19 @@ export default function StudentTable({ students = [], onEdit, onStatusChange }) 
               </tr>
             ) : (
               filtered.map((s) => (
-                <tr key={s.id}>
-                  <td>{s.name}</td>
-                  <td>{s.phone}</td>
-                  <td>{s.email}</td>
+                <tr key={`${s.user_id ?? "c"}-${s.student_id}`}>
+                  <td>{s.user_name || "-"}</td>
+                  <td>{s.phone_number || "-"}</td>
+                  <td>{s.email || "-"}</td>
                   <td>
                     <select
-                      value={s.status || ""}
-                      onChange={(e) => handleStatusChange(s.id, e.target.value)}
+                      value={s.application?.status || ""}
+                      onChange={(e) => handleStatusChange(s.student_id, e.target.value)}
                       className="status-dropdown"
                     >
                       <option value="">Select Status</option>
+                      <option value="pending">Pending</option>
+                      <option value="shortlisted">Shortlisted</option>
                       <option value="selected">Selected</option>
                       <option value="rejected">Rejected</option>
                     </select>
@@ -100,13 +148,17 @@ export default function StudentTable({ students = [], onEdit, onStatusChange }) 
                       }}
                     >
                       <option value="" disabled>
-                        {s.companies && s.companies.length > 0 
-                          ? `${s.companies.length} companies selected` 
-                          : 'No preferences'}
+                        {s.application?.preferences?.filter(p => p.company_name).length > 0
+                          ? `${s.application.preferences.filter(p => p.company_name).length} preferences`
+                          : "No preferences"}
                       </option>
-                      {s.companies && s.companies.length > 0 && s.companies.map((company, index) => (
-                        <option key={index} value={company}>
-                          {index + 1}. {company}
+                      {s.application?.preferences?.map((p) => (
+                        <option
+                          key={p.preference_number}
+                          value={p.campus_drive_company_id || ""}
+                          disabled={!p.company_name}
+                        >
+                          {p.preference_number}. {p.company_name || "—"}
                         </option>
                       ))}
                     </select>
@@ -121,7 +173,8 @@ export default function StudentTable({ students = [], onEdit, onStatusChange }) 
               ))
             )}
           </tbody>
-        </table>
+          </table>
+        </>
       )}
     </div>
   );

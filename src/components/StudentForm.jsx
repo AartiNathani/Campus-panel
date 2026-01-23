@@ -1,38 +1,37 @@
 import { useState, useEffect } from "react";
 
-const ALL_COMPANIES = [
-  "TCS",
-  "Infosys",
-  "Wipro",
-  "Accenture",
-  "Capgemini",
-  "IBM",
-  "Microsoft",
-  "Google",
-  "Amazon",
-  "Oracle",
-  "Cognizant",
-  "Tech Mahindra"
-];
-
-export default function StudentForm({ onClose, onSave, initialData = null, isEditMode = false }) {
+export default function StudentForm({
+  onClose,
+  onSave,
+  initialData = null,
+  isEditMode = false,
+  companies = [],
+}) {
   const [formData, setFormData] = useState({
     name: "",
     phone: "",
     email: "",
-    companies: []
+    preferences: []
   });
   const [errors, setErrors] = useState({});
   const [companySearch, setCompanySearch] = useState("");
+  const [manualPrefText, setManualPrefText] = useState("");
 
   useEffect(() => {
     if (initialData) {
-      setFormData({
-        name: initialData.name || "",
-        phone: initialData.phone || "",
+      const next = {
+        name: initialData.name || initialData.user_name || "",
+        phone: initialData.phone || initialData.phone_number || "",
         email: initialData.email || "",
-        companies: initialData.companies || []
-      });
+        preferences:
+          initialData.preferences ||
+          initialData.application?.preferences
+            ?.map((p) => p.campus_drive_company_id)
+            .filter(Boolean) ||
+          []
+      };
+      setFormData(next);
+      setManualPrefText((next.preferences || []).join(", "));
     }
   }, [initialData]);
 
@@ -72,40 +71,64 @@ export default function StudentForm({ onClose, onSave, initialData = null, isEdi
     }
   };
 
-  const handleCompanyToggle = (companyName) => {
+  const handleCompanyToggle = (companyId) => {
     setFormData(prev => {
-      const currentCompanies = prev.companies || [];
-      const isSelected = currentCompanies.includes(companyName);
+      const currentPrefs = prev.preferences || [];
+      const isSelected = currentPrefs.includes(companyId);
       
-      let newCompanies;
+      let newPrefs;
       if (isSelected) {
         // Remove company if already selected
-        newCompanies = currentCompanies.filter(c => c !== companyName);
+        newPrefs = currentPrefs.filter(c => c !== companyId);
       } else {
         // Add company if not selected (max 6)
-        if (currentCompanies.length >= 6) {
+        if (currentPrefs.length >= 6) {
           return prev; // Don't allow more than 6
         }
-        newCompanies = [...currentCompanies, companyName];
+        newPrefs = [...currentPrefs, companyId];
       }
       
       return {
         ...prev,
-        companies: newCompanies
+        preferences: newPrefs
       };
     });
     
     // Clear error when user selects/deselects
-    if (errors.companies) {
+    if (errors.preferences) {
       setErrors(prev => ({
         ...prev,
-        companies: ""
+        preferences: ""
       }));
     }
   };
 
-  const filteredCompanies = ALL_COMPANIES.filter(company =>
-    company.toLowerCase().includes(companySearch.toLowerCase())
+  const parseManualPrefs = (text) => {
+    // Accept comma / space separated ids
+    const parts = String(text)
+      .split(/[\s,]+/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    const nums = parts
+      .map((p) => Number(p))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    // de-dupe while keeping order
+    return Array.from(new Set(nums));
+  };
+
+  const handleManualPrefsChange = (text) => {
+    setManualPrefText(text);
+    const prefs = parseManualPrefs(text);
+    setFormData((prev) => ({ ...prev, preferences: prefs }));
+    if (errors.preferences) {
+      setErrors((prev) => ({ ...prev, preferences: "" }));
+    }
+  };
+
+  const filteredCompanies = companies.filter((company) =>
+    (company.company_name || "")
+      .toLowerCase()
+      .includes(companySearch.toLowerCase())
   );
 
   // Check if form is completely filled and valid
@@ -114,7 +137,7 @@ export default function StudentForm({ onClose, onSave, initialData = null, isEdi
       formData.name.trim() !== "" &&
       validatePhone(formData.phone) &&
       validateEmail(formData.email) &&
-      formData.companies.length === 6
+      formData.preferences.length === 6
     );
   };
 
@@ -142,8 +165,10 @@ export default function StudentForm({ onClose, onSave, initialData = null, isEdi
     }
 
     // Company validation - exactly 6 companies required
-    if (!formData.companies || formData.companies.length !== 6) {
-      newErrors.companies = "Please select exactly 6 companies";
+    if (!formData.preferences || formData.preferences.length !== 6) {
+      newErrors.preferences = companies.length
+        ? "Please select exactly 6 companies"
+        : "Please enter exactly 6 company ids";
     }
 
     if (Object.keys(newErrors).length > 0) {
@@ -159,7 +184,7 @@ export default function StudentForm({ onClose, onSave, initialData = null, isEdi
       name: "",
       phone: "",
       email: "",
-      companies: []
+      preferences: []
     });
     setErrors({});
   };
@@ -211,43 +236,67 @@ export default function StudentForm({ onClose, onSave, initialData = null, isEdi
             <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: '#333' }}>
               Company Preferences <span style={{ color: '#666', fontWeight: '400' }}>(Select 6 companies)</span>
             </label>
-            <input
-              type="text"
-              placeholder="Search companies..."
-              value={companySearch}
-              onChange={(e) => setCompanySearch(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '10px 14px',
-                marginBottom: '12px',
-                border: '2px solid #e0e0e0',
-                borderRadius: '6px',
-                fontSize: '14px'
-              }}
-            />
-            <div className="company-checkboxes">
-              {filteredCompanies.length === 0 ? (
-                <div style={{ padding: '12px', color: '#999', textAlign: 'center' }}>
-                  No companies found
+            {companies.length ? (
+              <>
+                <input
+                  type="text"
+                  placeholder="Search companies..."
+                  value={companySearch}
+                  onChange={(e) => setCompanySearch(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '10px 14px',
+                    marginBottom: '12px',
+                    border: '2px solid #e0e0e0',
+                    borderRadius: '6px',
+                    fontSize: '14px'
+                  }}
+                />
+                <div className="company-checkboxes">
+                  {filteredCompanies.length === 0 ? (
+                    <div style={{ padding: '12px', color: '#999', textAlign: 'center' }}>
+                      No companies found
+                    </div>
+                  ) : (
+                    filteredCompanies.map((company) => (
+                      <label key={company.id} className="company-checkbox-label">
+                        <input
+                          type="checkbox"
+                          checked={formData.preferences.includes(company.id)}
+                          onChange={() => handleCompanyToggle(company.id)}
+                          disabled={!formData.preferences.includes(company.id) && formData.preferences.length >= 6}
+                        />
+                        <span>{company.company_name || `Company #${company.id}`}</span>
+                      </label>
+                    ))
+                  )}
                 </div>
-              ) : (
-                filteredCompanies.map((company) => (
-                  <label key={company} className="company-checkbox-label">
-                    <input
-                      type="checkbox"
-                      checked={formData.companies.includes(company)}
-                      onChange={() => handleCompanyToggle(company)}
-                      disabled={!formData.companies.includes(company) && formData.companies.length >= 6}
-                    />
-                    <span>{company}</span>
-                  </label>
-                ))
-              )}
-            </div>
+              </>
+            ) : (
+              <div>
+                <input
+                  type="text"
+                  placeholder="Enter 6 company ids (e.g. 12, 18, 7, 9, 21, 5)"
+                  value={manualPrefText}
+                  onChange={(e) => handleManualPrefsChange(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "10px 14px",
+                    marginBottom: "12px",
+                    border: "2px solid #e0e0e0",
+                    borderRadius: "6px",
+                    fontSize: "14px",
+                  }}
+                />
+                <div style={{ fontSize: 12, color: "#777", marginTop: -6, marginBottom: 10 }}>
+                  Company list not loaded — you can still register by entering the exact company ids.
+                </div>
+              </div>
+            )}
             <div style={{ marginTop: '8px', fontSize: '13px', color: '#666' }}>
-              Selected: {formData.companies.length} / 6
+              Selected: {formData.preferences.length} / 6
             </div>
-            {errors.companies && <span className="error-message">{errors.companies}</span>}
+            {errors.preferences && <span className="error-message">{errors.preferences}</span>}
           </div>
 
           <div style={{ display: 'flex', gap: '12px', marginTop: '8px' }}>

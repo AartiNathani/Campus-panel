@@ -2,57 +2,345 @@ import Sidebar from "../components/Sidebar";
 import DashboardCards from "../components/DashboardCards";
 import StudentTable from "../components/StudentTable";
 import StudentForm from "../components/StudentForm";
-import { useState } from "react";
-import dummyStudents from "../data/dummyStudents";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { setAuthToken } from "../api/client";
+import {
+  createCampusApplication,
+  createCampusStudentProfile,
+  getCampusDriveDetails,
+  getCampusDrives,
+  searchStudents,
+  updateApplicationPreferences,
+  updateApplicationStatus,
+} from "../api/campusDrive";
 
 export default function CampusPanel() {
+  const navigate = useNavigate();
   const [showForm, setShowForm] = useState(false);
+  const [createInitialData, setCreateInitialData] = useState(null);
   const [editingStudent, setEditingStudent] = useState(null);
-  const [students, setStudents] = useState(dummyStudents);
+  const [students, setStudents] = useState([]);
+  const [drives, setDrives] = useState([]);
+  const [selectedDriveId, setSelectedDriveId] = useState(
+    Number(localStorage.getItem("jobsahi_selected_drive_id") || 0)
+  );
+  const [companies, setCompanies] = useState([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const [lastQuery, setLastQuery] = useState("");
+  const searchAbortRef = useRef(null);
+
+  const handleLogout = () => {
+    setAuthToken("");
+    setSearchError("");
+    setStudents([]);
+    setDrives([]);
+    setCompanies([]);
+    navigate("/", { replace: true });
+  };
+
+  useEffect(() => {
+    if (!selectedDriveId) return;
+    localStorage.setItem("jobsahi_selected_drive_id", String(selectedDriveId));
+  }, [selectedDriveId]);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await getCampusDrives();
+        if (res?.status) {
+          setDrives(res.data || []);
+          // auto-select first drive if none selected
+          if (!selectedDriveId && (res.data || []).length > 0) {
+            setSelectedDriveId(Number(res.data[0].id));
+          }
+        }
+      } catch (e) {
+        // silent; user can still manually set drive id later
+        console.error(e);
+        setDrives([]);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!selectedDriveId) return;
+    (async () => {
+      try {
+        const res = await getCampusDriveDetails(selectedDriveId);
+        if (res?.status) {
+          setCompanies(res.data?.companies || []);
+        }
+      } catch (e) {
+        console.error(e);
+        setCompanies([]);
+      }
+    })();
+  }, [selectedDriveId]);
 
   const handleAddStudent = (newStudent) => {
-    const studentWithId = {
-      ...newStudent,
-      id: students.length > 0 ? Math.max(...students.map(s => s.id)) + 1 : 1
-    };
-    setStudents([...students, studentWithId]);
+    // Kept for backwards compatibility; new flow uses async API below.
+    setStudents((prev) => [...prev, newStudent]);
     setShowForm(false);
   };
 
   const handleEditStudent = (student) => {
+    if (student?.application?.drive_id && student.application.drive_id !== selectedDriveId) {
+      setSelectedDriveId(Number(student.application.drive_id));
+    }
     setEditingStudent(student);
   };
 
-  const handleUpdateStudent = (updatedStudent) => {
-    setStudents(students.map(s => 
-      s.id === editingStudent.id 
-        ? { ...updatedStudent, id: editingStudent.id }
-        : s
-    ));
-    setEditingStudent(null);
+  const handleUpdateStudent = async (updatedStudent) => {
+    if (!editingStudent) return;
+
+    const prefs = updatedStudent?.preferences || [];
+    const application_id = editingStudent?.application?.application_id;
+
+    try {
+      // If application exists, use update endpoint (returns names)
+      if (application_id) {
+        const res = await updateApplicationPreferences({
+          application_id,
+          preferences: prefs,
+        });
+        if (!res?.status) throw new Error(res?.message || "Failed to update preferences");
+
+        const updatedPrefs = res.data?.preferences || [];
+        setStudents((prev) =>
+          prev.map((s) =>
+            s.student_id === editingStudent.student_id
+              ? {
+                  ...s,
+                  application: {
+                    ...(s.application || {}),
+                    preferences: updatedPrefs,
+                    updated_at: res.data?.updated_at || s.application?.updated_at,
+                  },
+                }
+              : s
+          )
+        );
+      } else {
+        // If no application yet, create/update application for this drive
+        const sid =
+          editingStudent.sid ||
+          (editingStudent.user_id ? Number(editingStudent.student_id) : undefined);
+        const c_sid =
+          editingStudent.c_sid ||
+          (!editingStudent.user_id ? Number(editingStudent.student_id) : undefined);
+        const res = await createCampusApplication({
+          sid,
+          c_sid,
+          drive_id: selectedDriveId,
+          preferences: prefs,
+        });
+        if (!res?.status) throw new Error(res?.message || "Failed to save preferences");
+        // Refresh to pull application_id + names via search endpoint
+        if (lastQuery) await handleSearch(lastQuery);
+      }
+
+      setEditingStudent(null);
+    } catch (e) {
+      setSearchError(e?.data?.message || e?.message || "Failed to update preferences");
+    }
   };
 
   const handleStatusChange = (studentId, newStatus) => {
-    setStudents(students.map(s => 
-      s.id === studentId 
-        ? { ...s, status: newStatus }
-        : s
-    ));
+    const st = students.find((s) => s.student_id === studentId);
+    const application_id = st?.application?.application_id;
+    if (!application_id) {
+      setSearchError("No application found for this student (select a drive and ensure application exists)");
+      return;
+    }
+
+    (async () => {
+      try {
+        const res = await updateApplicationStatus({ application_id, status: newStatus });
+        if (!res?.status) throw new Error(res?.message || "Failed to update status");
+        setStudents((prev) =>
+          prev.map((s) =>
+            s.student_id === studentId
+              ? { ...s, application: { ...(s.application || {}), status: newStatus } }
+              : s
+          )
+        );
+      } catch (e) {
+        setSearchError(e?.data?.message || e?.message || "Failed to update status");
+      }
+    })();
   };
 
   const handleCloseForm = () => {
     setShowForm(false);
     setEditingStudent(null);
+    setCreateInitialData(null);
   };
 
   const allCount = students.length;
-  const selectedCount = students.filter(s => s.status === 'selected').length;
-  const rejectedCount = students.filter(s => s.status === 'rejected').length;
+  const selectedCount = useMemo(
+    () => students.filter((s) => s.application?.status === "selected").length,
+    [students]
+  );
+  const rejectedCount = useMemo(
+    () => students.filter((s) => s.application?.status === "rejected").length,
+    [students]
+  );
+
+  const handleSearch = async (q) => {
+    if (!q) {
+      setStudents([]);
+      setSearchError("");
+      return;
+    }
+    setLastQuery(q);
+    // Cancel previous in-flight search to avoid piling requests
+    if (searchAbortRef.current) {
+      searchAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
+    setIsSearching(true);
+    setSearchError("");
+    try {
+      const res = await searchStudents({
+        q,
+        driveId: selectedDriveId || undefined,
+        limit: 20,
+        signal: controller.signal,
+      });
+      if (res?.status) {
+        const rows = res.data || [];
+        setStudents(rows);
+        if (rows.length === 0) {
+          // user-friendly message (not a technical error)
+          setSearchError("");
+        }
+      } else {
+        setStudents([]);
+        // Hide technical backend errors from UI (keep console for debugging)
+        if (res?.message && res.message !== "Non-JSON response") {
+          console.warn("Search failed:", res);
+        }
+        setSearchError("");
+      }
+    } catch (e) {
+      // Ignore aborted requests (newer search started)
+      if (e?.name === "AbortError") return;
+      setStudents([]);
+      console.error("Search error:", e);
+      setSearchError("");
+    } finally {
+      // Only end loading state if this is the latest controller
+      if (searchAbortRef.current === controller) {
+        setIsSearching(false);
+        searchAbortRef.current = null;
+      }
+    }
+  };
+
+  const guessPrefillFromQuery = (q) => {
+    const query = String(q || "").trim();
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const phoneLike = query.replace(/\D/g, "");
+    if (emailRegex.test(query)) return { name: "", email: query, phone: "" };
+    if (phoneLike.length >= 7) return { name: "", email: "", phone: phoneLike.slice(0, 10) };
+    return { name: query, email: "", phone: "" };
+  };
+
+  const handleCreateFromSearch = (q) => {
+    setCreateInitialData(guessPrefillFromQuery(q));
+    setShowForm(true);
+  };
+
+  const handleCreateStudent = async (payload) => {
+    // payload: {name, email, phone, preferences:[campus_drive_company_id]}
+    if (!selectedDriveId) {
+      setSearchError("Please select a drive first");
+      return;
+    }
+    try {
+      const created = await createCampusStudentProfile({
+        name: payload.name,
+        email: payload.email,
+        phone: payload.phone,
+      });
+      if (!created?.status) throw new Error(created?.message || "Failed to create student");
+
+      const c_sid = created.data?.c_sid;
+      const app = await createCampusApplication({
+        c_sid,
+        drive_id: selectedDriveId,
+        preferences: payload.preferences,
+      });
+      if (!app?.status) throw new Error(app?.message || "Failed to save preferences");
+
+      setShowForm(false);
+      setCreateInitialData(null);
+      const refreshQ = payload.email || payload.phone || payload.name;
+      if (refreshQ) {
+        await handleSearch(refreshQ);
+      }
+    } catch (e) {
+      setSearchError(e?.data?.message || e?.message || "Failed to create student");
+    }
+  };
 
   return (
     <div className="layout">
-      <Sidebar onAddStudent={() => setShowForm(true)} />
+      <Sidebar
+        onAddStudent={() => {
+          setCreateInitialData(null);
+          setShowForm(true);
+        }}
+      />
       <div className="content">
+        <div
+          style={{
+            display: "flex",
+            gap: 12,
+            alignItems: "center",
+            justifyContent: "space-between",
+            marginBottom: 14,
+            flexWrap: "wrap",
+          }}
+        >
+          {/* <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            <div style={{ fontWeight: 600, color: "#00395B" }}>Drive:</div>
+            <select
+              value={selectedDriveId || ""}
+              onChange={(e) => setSelectedDriveId(Number(e.target.value) || 0)}
+              style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid #ddd" }}
+            >
+              <option value="">Select drive</option>
+              {drives.map((d) => (
+                <option key={d.id} value={d.id}>
+                  #{d.id} {d.title || d.name || d.drive_name || d.status || ""}
+                </option>
+              ))}
+            </select>
+            {!drives.length && (
+              <input
+                type="number"
+                inputMode="numeric"
+                placeholder="Enter drive id"
+                value={selectedDriveId || ""}
+                onChange={(e) => setSelectedDriveId(Number(e.target.value) || 0)}
+                style={{
+                  padding: "8px 10px",
+                  borderRadius: 6,
+                  border: "1px solid #ddd",
+                  width: 160,
+                }}
+              />
+            )}
+          </div> */}
+          {/* <button onClick={handleLogout} style={{ background: "#eee", color: "#333" }}>
+            Logout
+          </button> */}
+        </div>
         <DashboardCards 
           allCount={allCount}
           selectedCount={selectedCount}
@@ -62,12 +350,18 @@ export default function CampusPanel() {
           students={students} 
           onEdit={handleEditStudent}
           onStatusChange={handleStatusChange}
+          onSearch={handleSearch}
+          onCreateFromSearch={handleCreateFromSearch}
+          isSearching={isSearching}
+          searchError={searchError}
         />
       </div>
       {showForm && (
         <StudentForm 
           onClose={handleCloseForm} 
-          onSave={handleAddStudent}
+          onSave={handleCreateStudent}
+          initialData={createInitialData}
+          companies={companies}
         />
       )}
       {editingStudent && (
@@ -76,6 +370,7 @@ export default function CampusPanel() {
           onSave={handleUpdateStudent}
           initialData={editingStudent}
           isEditMode={true}
+          companies={companies}
         />
       )}
     </div>

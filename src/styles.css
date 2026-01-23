@@ -519,3 +519,108 @@ button:disabled {
 .login {
   padding: 40px;
 }
+
+/* CVP Login Page */
+.cvp-login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: linear-gradient(135deg, rgba(0, 57, 91, 0.08) 0%, rgba(91, 152, 33, 0.08) 100%);
+}
+
+.cvp-login-card {
+  width: 100%;
+  max-width: 440px;
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.12);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  padding: 26px 26px 22px;
+}
+
+.cvp-login-header {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-bottom: 18px;
+}
+
+.cvp-login-badge {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, #00395B 0%, #002d47 100%);
+  color: white;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+.cvp-login-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #00395B;
+  line-height: 1.2;
+}
+
+.cvp-login-subtitle {
+  font-size: 13px;
+  color: #666;
+  margin-top: 3px;
+}
+
+.cvp-login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cvp-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #00395B;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cvp-input {
+  width: 100%;
+  padding: 12px 14px;
+  border: 2px solid #e0e0e0;
+  border-radius: 10px;
+  font-size: 14px;
+  transition: all 0.2s ease;
+}
+
+.cvp-input:focus {
+  outline: none;
+  border-color: #00395B;
+  box-shadow: 0 0 0 3px rgba(0, 57, 91, 0.12);
+}
+
+.cvp-error {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(220, 53, 69, 0.08);
+  border: 1px solid rgba(220, 53, 69, 0.25);
+  color: #b00020;
+  font-size: 13px;
+}
+
+.cvp-login-btn {
+  padding: 12px 16px;
+  border-radius: 10px;
+  font-weight: 700;
+  background: #5B9821;
+  color: white;
+  margin-top: 6px;
+}
+
+.cvp-login-btn:hover {
+  background: #4d8019;
+}
