@@ -369,6 +369,9 @@ export default function CampusPanel() {
           refreshCompaniesForDrive(selectedDriveId);
           setShowForm(true);
         }}
+        onHelpDesk={() => {
+          navigate("/helpdesk");
+        }}
       />
       <div className="content">
         <div

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useLocation, useParams } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { getQrApplicationDetails } from "../api/campusDrive";
 
 function useQuery() {
@@ -9,9 +9,7 @@ function useQuery() {
 
 export default function QrScanPage() {
   const q = useQuery();
-  const t = q.get("t") || "";
-  const params = useParams();
-  const idFromPath = params.id ? Number(params.id) : 0;
+  const applicationId = q.get("id")?.trim(); // /qr?id=123
 
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState(null);
@@ -20,31 +18,34 @@ export default function QrScanPage() {
   useEffect(() => {
     let alive = true;
 
+    console.log("QR Scan Page opened");
+    console.log("Application ID from QR:", applicationId);
+
+    if (!applicationId) {
+      setError("Invalid or missing QR code");
+      setLoading(false);
+      return;
+    }
+
     (async () => {
       try {
-        // ✅ SAFE PAYLOAD (MOST IMPORTANT FIX)
-        const payload = {};
-        if (idFromPath > 0) {
-          payload.application_id = idFromPath;
-        } else if (t) {
-          payload.t = t;
-        } else {
-          setError("Invalid QR link");
-          setLoading(false);
-          return;
-        }
+        setLoading(true);
+        setError("");
 
-        const res = await getQrApplicationDetails(payload);
+        const res = await getQrApplicationDetails({
+          application_id: applicationId,
+        });
+
         if (!alive) return;
 
-        if (res?.status) {
-          setData(res.data || null);
+        if (res?.status && res.data) {
+          setData(res.data);
         } else {
-          setError(res?.message || "Unable to load details");
+          setError(res?.message || "No data found for this QR");
         }
       } catch (e) {
         if (!alive) return;
-        setError("Unable to load details");
+        setError("Server error. Please try again later.");
       } finally {
         if (alive) setLoading(false);
       }
@@ -53,51 +54,123 @@ export default function QrScanPage() {
     return () => {
       alive = false;
     };
-  }, [t, idFromPath]);
+  }, [applicationId]);
+
+  /* -------------------- STATES -------------------- */
 
   if (loading) {
-    return <div style={{ padding: 24 }}>Loading…</div>;
+    return (
+      <div style={{ padding: 32, textAlign: "center" }}>
+        <div style={{ fontSize: 18, fontWeight: 700 }}>Loading…</div>
+        <div style={{ color: "#666", marginTop: 6 }}>
+          Fetching student details
+        </div>
+      </div>
+    );
   }
 
   if (error) {
-    return <div style={{ padding: 24, color: "red" }}>{error}</div>;
+    return (
+      <div style={{ padding: 32, textAlign: "center", color: "#b00020" }}>
+        <div style={{ fontSize: 18, fontWeight: 700 }}>Unable to open</div>
+        <div style={{ marginTop: 8 }}>{error}</div>
+      </div>
+    );
   }
 
-  // ✅ ONLY REQUIRED DATA
+  /* -------------------- DATA -------------------- */
+
   const studentName = data?.student?.name || "Student";
-  const prefs = Array.isArray(data?.preferences) ? data.preferences : [];
+  const preferences = Array.isArray(data?.preferences)
+    ? data.preferences.slice(0, 6)
+    : [];
+
+  /* -------------------- UI -------------------- */
 
   return (
-    <div style={{ padding: 24, maxWidth: 700, margin: "0 auto" }}>
+    <div style={{ padding: 24, maxWidth: 900, margin: "0 auto" }}>
       {/* Student Name */}
-      <div style={{ fontSize: 22, fontWeight: 800, marginBottom: 16 }}>
+      <div
+        style={{
+          fontSize: 22,
+          fontWeight: 800,
+          marginBottom: 16,
+          color: "#00395B",
+        }}
+      >
         {studentName}
       </div>
 
-      {/* Preferences */}
-      {prefs.length === 0 ? (
-        <div>No preferences found</div>
-      ) : (
-        prefs.map((p, index) => (
-          <div
-            key={`${p.preference_number}-${index}`}
-            style={{
-              padding: 14,
-              marginBottom: 12,
-              borderRadius: 10,
-              border: "1px solid #ddd",
-            }}
-          >
-            <div style={{ fontWeight: 700 }}>
-              Preference {p.preference_number || index + 1}
-            </div>
-            <div>Company: {p.company_name || "-"}</div>
-            <div>Room: {p.room_address || "-"}</div>
-            <div>Status: {p.status || "-"}</div>
+      {/* Preferences Table */}
+      <div
+        style={{
+          border: "1px solid #ddd",
+          borderRadius: 12,
+          overflow: "hidden",
+          background: "#fff",
+        }}
+      >
+        {/* Header */}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "60px 1fr 260px 120px",
+            background: "#00395B",
+            color: "#fff",
+            fontWeight: 700,
+            fontSize: 13,
+            padding: "12px 14px",
+          }}
+        >
+          <div>#</div>
+          <div>Company</div>
+          <div>Room Address</div>
+          <div>Status</div>
+        </div>
+
+        {/* Rows */}
+        {preferences.length === 0 ? (
+          <div style={{ padding: 16, color: "#666" }}>
+            No preferences available
           </div>
-        ))
-      )}
+        ) : (
+          preferences.map((p, index) => (
+            <div
+              key={`${p.preference_number}-${index}`}
+              style={{
+                display: "grid",
+                gridTemplateColumns: "60px 1fr 260px 120px",
+                padding: "12px 14px",
+                borderTop: "1px solid #eee",
+                fontSize: 14,
+                alignItems: "center",
+              }}
+            >
+              <div style={{ fontWeight: 700 }}>
+                {p.preference_number || index + 1}
+              </div>
+
+              <div>{p.company_name || "-"}</div>
+
+              <div style={{ color: "#555" }}>
+                {p.room_address || "-"}
+              </div>
+
+              <div
+                style={{
+                  fontWeight: 700,
+                  color:
+                    p.status === "selected"
+                      ? "#2e7d32"
+                      : "#b26a00",
+                }}
+              >
+                {p.status || "pending"}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
     </div>
   );
 }
- 

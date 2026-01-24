@@ -56,28 +56,28 @@ export default function StudentTable({
 
       {!search.trim() ? (
         <div className="default-message">
-          <div style={{ 
-            textAlign: 'center', 
+          <div style={{
+            textAlign: 'center',
             padding: '60px 20px',
             color: '#666'
           }}>
-            <div style={{ 
-              fontSize: '48px', 
+            <div style={{
+              fontSize: '48px',
               marginBottom: '20px',
               opacity: 0.5
             }}>
               🔍
             </div>
-            <h3 style={{ 
-              fontSize: '24px', 
-              fontWeight: '500', 
+            <h3 style={{
+              fontSize: '24px',
+              fontWeight: '500',
               color: '#00395B',
               marginBottom: '10px'
             }}>
               Search for Student
             </h3>
-            <p style={{ 
-              fontSize: '16px', 
+            <p style={{
+              fontSize: '16px',
               color: '#666',
               margin: 0
             }}>
@@ -104,80 +104,82 @@ export default function StudentTable({
             </div>
           )}
           <table>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Phone</th>
-              <th>Email</th>
-              <th>Status</th>
-              <th>Preference</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.length === 0 ? (
+            <thead>
               <tr>
-                <td colSpan="6" style={{ textAlign: 'center', padding: '40px', color: '#999' }}>
-                  No students found
-                </td>
+                <th>Name</th>
+                <th>Phone</th>
+                <th>Email</th>
+                <th>Status</th>
+                <th>Preference</th>
+                <th>Action</th>
               </tr>
-            ) : (
-              filtered.map((s) => (
-                <tr key={`${s.user_id ?? "c"}-${s.student_id}`}>
-                  <td>{s.user_name || "-"}</td>
-                  <td>{s.phone_number || "-"}</td>
-                  <td>{s.email || "-"}</td>
-                  <td>
-                    {/* Read-only status (comes from DB). No editing from UI. */}
-                    <span style={{ fontWeight: 600, color: "#00395B" }}>
-                      {s.application?.status ? String(s.application.status) : "-"}
-                    </span>
-                  </td>
-                  <td>
-                    <select
-                      className="preference-dropdown"
-                      defaultValue=""
-                      onChange={(e) => {
-                        e.target.value = "";
-                      }}
-                    >
-                      <option value="" disabled>
-                        {s.application?.preferences?.filter(p => p.company_name).length > 0
-                          ? `${s.application.preferences.filter(p => p.company_name).length} preferences`
-                          : "No preferences"}
-                      </option>
-                      {s.application?.preferences?.map((p) => (
-                        <option
-                          key={p.preference_number}
-                          value={p.campus_drive_company_id || ""}
-                          disabled={!p.company_name}
-                        >
-                          {p.preference_number}. {p.company_name || "—"}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      <button onClick={() => onEdit(s)}>Edit</button>
-                      <button
-                        className="print-btn"
-                        disabled={Number(s.application?.qr_printed || 0) === 1}
-                        onClick={() => onPrintQr?.(s)}
-                        title={
-                          Number(s.application?.qr_printed || 0) === 1
-                            ? "Already printed"
-                            : "Print QR"
-                        }
-                      >
-                        {Number(s.application?.qr_printed || 0) === 1 ? "Printed" : "Print QR"}
-                      </button>
-                    </div>
+            </thead>
+            <tbody>
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan="6" style={{ textAlign: 'center', padding: '40px', color: '#999' }}>
+                    No students found
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
+              ) : (
+                filtered.map((s) => (
+                  <tr key={`${s.user_id ?? "c"}-${s.student_id}`}>
+                    <td>{s.user_name || "-"}</td>
+                    <td>{s.phone_number || "-"}</td>
+                    <td>{s.email || "-"}</td>
+                    <td>
+                      {/* Read-only status (comes from DB). No editing from UI. */}
+                      <span style={{ fontWeight: 600, color: "#00395B" }}>
+                        {s.application?.status ? String(s.application.status) : "-"}
+                      </span>
+                    </td>
+                    <td>
+                      <select
+                        className="preference-dropdown"
+                        defaultValue=""
+                        onChange={(e) => {
+                          e.target.value = "";
+                        }}
+                      >
+                        <option value="" disabled>
+                          {s.application?.preferences?.filter(p => p.company_name).length > 0
+                            ? `${s.application.preferences.filter(p => p.company_name).length} preferences`
+                            : "No preferences"}
+                        </option>
+                        {s.application?.preferences?.map((p) => (
+                          <option
+                            key={p.preference_number}
+                            value={p.campus_drive_company_id || ""}
+                            disabled={!p.company_name}
+                          >
+                            {p.preference_number}. {p.company_name || "—"}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', gap: '8px' }}>
+                        <button onClick={() => onEdit(s)}>Edit</button>
+                        <button
+                          className="print-btn"
+                          onClick={() => onPrintQr?.(s)}
+                          title={
+                            Number(s.application?.qr_printed || 0) === 1
+                              ? "Already printed (click to re-print)"
+                              : "Print QR"
+                          }
+                        >
+                          {Number(s.application?.qr_printed || 0) === 1
+                            ? "Already Printed"
+                            : "Print QR"}
+                        </button>
+
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
           </table>
         </>
       )}

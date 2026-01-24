@@ -168,8 +168,8 @@ export async function markQrPrinted({ application_id, drive_id, sid, c_sid } = {
   });
 }
 
-export async function getQrApplicationDetails({ application_id, t } = {}) {
+export async function getQrApplicationDetails({ id, t } = {}) {
   return cdGet("/get_qr_application_details.php", {
-    query: { application_id, t },
+    query: { id, t },
   });
 }
