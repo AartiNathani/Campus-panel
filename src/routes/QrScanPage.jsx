@@ -9,7 +9,7 @@ function useQuery() {
 
 export default function QrScanPage() {
   const q = useQuery();
-  const applicationId = q.get("id")?.trim(); // /qr?id=123
+  const applicationId = q.get("id")?.trim(); // /qr?id=149 (campus_application_preference id)
 
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState(null);
@@ -21,7 +21,7 @@ export default function QrScanPage() {
     console.log("QR Scan Page opened");
     console.log("Application ID from QR:", applicationId);
 
-    if (!applicationId) {
+    if (!applicationId || applicationId === 'null' || applicationId === 'undefined') {
       setError("Invalid or missing QR code");
       setLoading(false);
       return;
@@ -33,7 +33,7 @@ export default function QrScanPage() {
         setError("");
 
         const res = await getQrApplicationDetails({
-          application_id: applicationId,
+          id: applicationId,
         });
 
         if (!alive) return;

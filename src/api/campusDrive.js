@@ -131,10 +131,18 @@ export async function getDriveCompaniesList(driveId) {
 }
 
 export async function searchStudents({ q, driveId, limit = 20, signal }) {
-  return cdGet("/search_student_applications.php", {
-    query: { q, drive_id: driveId, limit },
-    signal,
-  });
+  console.log("API: searchStudents called with:", { q, driveId, limit });
+  try {
+    const result = await cdGet("/search_student_applications.php", {
+      query: { q, drive_id: driveId, limit },
+      signal,
+    });
+    console.log("API: searchStudents result:", result);
+    return result;
+  } catch (error) {
+    console.error("API: searchStudents error:", error);
+    throw error;
+  }
 }
 
 export async function createCampusStudentProfile({ name, email, phone }) {
@@ -169,7 +177,15 @@ export async function markQrPrinted({ application_id, drive_id, sid, c_sid } = {
 }
 
 export async function getQrApplicationDetails({ id, t } = {}) {
-  return cdGet("/get_qr_application_details.php", {
-    query: { id, t },
-  });
+  console.log("API: getQrApplicationDetails called with:", { id, t });
+  try {
+    const result = await cdGet("/get_qr_application_details.php", {
+      query: { id, t },
+    });
+    console.log("API: getQrApplicationDetails result:", result);
+    return result;
+  } catch (error) {
+    console.error("API: getQrApplicationDetails error:", error);
+    throw error;
+  }
 }

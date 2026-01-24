@@ -213,6 +213,10 @@ export default function StudentForm({
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    console.log("StudentForm: handleSubmit called with formData:", formData);
+    console.log("StudentForm: isEditMode:", isEditMode);
+    console.log("StudentForm: initialData:", initialData);
+    
     if (isPlacedLocked) {
       setErrors((prev) => ({
         ...prev,
@@ -256,6 +260,7 @@ export default function StudentForm({
     }
 
     // Save the student data
+    console.log("StudentForm: Calling onSave with:", formData);
     onSave(formData);
     
     // Reset form

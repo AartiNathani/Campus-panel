@@ -7,7 +7,7 @@ function safeString(v) {
 
 export default function PrintQrModal({ student, onClose, onPrinted }) {
   // ✅ ONLY preference id
-  const prefId = student?.application?.application_preference_id ?? null;
+  const prefId = student?.application?.application_preference?.id ?? null;
 
   const [details, setDetails] = useState(null);
 
@@ -15,13 +15,32 @@ export default function PrintQrModal({ student, onClose, onPrinted }) {
      FETCH DATA
   ========================= */
 useEffect(() => {
-  if (!prefId) return;
+  console.log("PrintQrModal: useEffect triggered");
+  console.log("PrintQrModal: student prop:", student);
+  console.log("PrintQrModal: prefId computed:", prefId);
+
+  if (!prefId) {
+    console.log("No preference ID available for student:", student);
+    return;
+  }
+
+  console.log("Fetching QR details for preference ID:", prefId);
 
   (async () => {
-    const res = await getQrApplicationDetails({ id: prefId });
-    if (res?.status) setDetails(res.data);
+    try {
+      console.log("PrintQrModal: Calling getQrApplicationDetails with id:", prefId);
+      const res = await getQrApplicationDetails({ id: prefId });
+      console.log("QR API response:", res);
+      if (res?.status) {
+        setDetails(res.data);
+      } else {
+        console.error("Failed to fetch QR details:", res?.message);
+      }
+    } catch (error) {
+      console.error("Error fetching QR details:", error);
+    }
   })();
-}, [prefId]);
+}, [prefId, student]);
 
 
   /* =========================
@@ -44,7 +63,7 @@ useEffect(() => {
   const landingUrl = useMemo(() => {
     const origin = import.meta.env.VITE_QR_PUBLIC_BASE_URL || window.location.origin;
     const basePath = import.meta.env.BASE_URL || "/";
-    return `${origin.replace(/\/$/, "")}${basePath}qr?id=${payload.data.id}`;
+    return `${origin.replace(/\/$/, "")}${basePath}qr?id=${payload.id}`;
   }, [payload.id]);
 
   const qrUrl = useMemo(() => {
@@ -63,11 +82,17 @@ useEffect(() => {
     if (!win) return;
 
     win.document.write(`
+      <!DOCTYPE html>
       <html>
-        <body style="font-family:Arial;padding:24px">
-          <h2>${safeString(payload.student?.name)}</h2>
-          <p>Campus Verification Panel</p>
-          <img src="${qrUrl}" width="240" />
+        <head>
+          <title>QR Code for ${safeString(payload.student?.name)}</title>
+          <meta charset="utf-8" />
+          <meta name="viewport" content="width=device-width, initial-scale=1" />
+        </head>
+        <body style="font-family:Arial;padding:24px;margin:0;background:#fff">
+          <h2 style="margin:0 0 12px 0">${safeString(payload.student?.name)}</h2>
+          <p style="margin:0 0 16px 0">Campus Verification Panel</p>
+          <img src="${qrUrl}" width="240" height="240" style="display:block;border:1px solid #ddd" />
           <script>
             setTimeout(()=>{window.print();window.close()},150);
           </script>

@@ -153,6 +153,7 @@ export default function CampusPanel() {
                   application: {
                     ...(s.application || {}),
                     preferences: updatedPrefs,
+                    application_preference: res.data?.application_preference || s.application?.application_preference,
                     updated_at: res.data?.updated_at || s.application?.updated_at,
                   },
                 }
@@ -279,6 +280,8 @@ export default function CampusPanel() {
 
   const handlePrintQr = (student) => {
     // Open modal for QR generation/printing
+    console.log("Opening QR modal for student:", student);
+    console.log("Student application preference ID:", student?.application?.application_preference?.id);
     setPrintStudent(student);
   };
 
