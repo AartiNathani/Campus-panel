@@ -2,14 +2,16 @@ import Sidebar from "../components/Sidebar";
 import DashboardCards from "../components/DashboardCards";
 import StudentTable from "../components/StudentTable";
 import StudentForm from "../components/StudentForm";
+import PrintQrModal from "../components/PrintQrModal";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { setAuthToken } from "../api/client";
 import {
   createCampusApplication,
   createCampusStudentProfile,
-  getCampusDriveDetails,
   getCampusDrives,
+  getDriveCompaniesList,
+  markQrPrinted,
   searchStudents,
   updateApplicationPreferences,
   updateApplicationStatus,
@@ -29,6 +31,7 @@ export default function CampusPanel() {
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
   const [lastQuery, setLastQuery] = useState("");
+  const [printStudent, setPrintStudent] = useState(null);
   const searchAbortRef = useRef(null);
 
   const handleLogout = () => {
@@ -45,19 +48,21 @@ export default function CampusPanel() {
     localStorage.setItem("jobsahi_selected_drive_id", String(selectedDriveId));
   }, [selectedDriveId]);
 
+  // Load drives list (required for correct company list + create/update flows)
   useEffect(() => {
     (async () => {
       try {
         const res = await getCampusDrives();
         if (res?.status) {
-          setDrives(res.data || []);
-          // auto-select first drive if none selected
-          if (!selectedDriveId && (res.data || []).length > 0) {
-            setSelectedDriveId(Number(res.data[0].id));
+          const list = res.data || [];
+          setDrives(list);
+          if (!selectedDriveId && list.length > 0) {
+            setSelectedDriveId(Number(list[0].id));
           }
+        } else {
+          setDrives([]);
         }
       } catch (e) {
-        // silent; user can still manually set drive id later
         console.error(e);
         setDrives([]);
       }
@@ -65,16 +70,20 @@ export default function CampusPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Companies list for checkboxes (works for edit + new student create)
   useEffect(() => {
     if (!selectedDriveId) return;
     (async () => {
       try {
-        const res = await getCampusDriveDetails(selectedDriveId);
+        const res = await getDriveCompaniesList(selectedDriveId);
         if (res?.status) {
-          setCompanies(res.data?.companies || []);
+          setCompanies(res.data || []);
+        } else {
+          setCompanies([]);
         }
       } catch (e) {
-        console.error(e);
+        // keep console clean for expected 404s on some servers
+        console.warn("Companies list fetch failed:", e?.message || e);
         setCompanies([]);
       }
     })();
@@ -241,6 +250,42 @@ export default function CampusPanel() {
     }
   };
 
+  const handlePrintQr = (student) => {
+    // Open modal for QR generation/printing
+    setPrintStudent(student);
+  };
+
+  const handlePrinted = async (payload) => {
+    const application_id = payload?.application_id;
+    if (!application_id) return;
+
+    // Mark printed only via backend (present=1 in campus_application_preference).
+    // UI should disable only when backend confirms / next fetch reflects it.
+    try {
+      const res = await markQrPrinted({ application_id });
+      if (res?.status) {
+        // Update row from backend response (authoritative)
+        setStudents((prev) =>
+          prev.map((s) =>
+            s.application?.application_id === application_id
+              ? {
+                  ...s,
+                  application: {
+                    ...(s.application || {}),
+                    qr_printed: Number(res.data?.qr_printed || 1),
+                    qr_printed_at: res.data?.qr_printed_at || s.application?.qr_printed_at,
+                  },
+                }
+              : s
+          )
+        );
+      }
+    } catch (e) {
+      // No local override; keep button enabled if backend failed.
+      console.warn("markQrPrinted failed:", e?.message || e);
+    }
+  };
+
   const guessPrefillFromQuery = (q) => {
     const query = String(q || "").trim();
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -307,7 +352,7 @@ export default function CampusPanel() {
             flexWrap: "wrap",
           }}
         >
-          {/* <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
             <div style={{ fontWeight: 600, color: "#00395B" }}>Drive:</div>
             <select
               value={selectedDriveId || ""}
@@ -336,10 +381,10 @@ export default function CampusPanel() {
                 }}
               />
             )}
-          </div> */}
-          {/* <button onClick={handleLogout} style={{ background: "#eee", color: "#333" }}>
+          </div>
+          <button onClick={handleLogout} style={{ background: "#eee", color: "#333" }}>
             Logout
-          </button> */}
+          </button>
         </div>
         <DashboardCards 
           allCount={allCount}
@@ -352,6 +397,7 @@ export default function CampusPanel() {
           onStatusChange={handleStatusChange}
           onSearch={handleSearch}
           onCreateFromSearch={handleCreateFromSearch}
+          onPrintQr={handlePrintQr}
           isSearching={isSearching}
           searchError={searchError}
         />
@@ -371,6 +417,14 @@ export default function CampusPanel() {
           initialData={editingStudent}
           isEditMode={true}
           companies={companies}
+        />
+      )}
+
+      {printStudent && (
+        <PrintQrModal
+          student={printStudent}
+          onClose={() => setPrintStudent(null)}
+          onPrinted={handlePrinted}
         />
       )}
     </div>

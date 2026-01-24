@@ -6,6 +6,7 @@ export default function StudentTable({
   onStatusChange,
   onSearch,
   onCreateFromSearch,
+  onPrintQr,
   isSearching = false,
   searchError = "",
 }) {
@@ -127,17 +128,10 @@ export default function StudentTable({
                   <td>{s.phone_number || "-"}</td>
                   <td>{s.email || "-"}</td>
                   <td>
-                    <select
-                      value={s.application?.status || ""}
-                      onChange={(e) => handleStatusChange(s.student_id, e.target.value)}
-                      className="status-dropdown"
-                    >
-                      <option value="">Select Status</option>
-                      <option value="pending">Pending</option>
-                      <option value="shortlisted">Shortlisted</option>
-                      <option value="selected">Selected</option>
-                      <option value="rejected">Rejected</option>
-                    </select>
+                    {/* Read-only status (comes from DB). No editing from UI. */}
+                    <span style={{ fontWeight: 600, color: "#00395B" }}>
+                      {s.application?.status ? String(s.application.status) : "-"}
+                    </span>
                   </td>
                   <td>
                     <select
@@ -166,7 +160,18 @@ export default function StudentTable({
                   <td>
                     <div style={{ display: 'flex', gap: '8px' }}>
                       <button onClick={() => onEdit(s)}>Edit</button>
-                      <button className="print-btn">Print QR</button>
+                      <button
+                        className="print-btn"
+                        disabled={Number(s.application?.qr_printed || 0) === 1}
+                        onClick={() => onPrintQr?.(s)}
+                        title={
+                          Number(s.application?.qr_printed || 0) === 1
+                            ? "Already printed"
+                            : "Print QR"
+                        }
+                      >
+                        {Number(s.application?.qr_printed || 0) === 1 ? "Printed" : "Print QR"}
+                      </button>
                     </div>
                   </td>
                 </tr>

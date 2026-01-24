@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 
 export default function StudentForm({
   onClose,
@@ -15,7 +15,24 @@ export default function StudentForm({
   });
   const [errors, setErrors] = useState({});
   const [companySearch, setCompanySearch] = useState("");
-  const [manualPrefText, setManualPrefText] = useState("");
+
+  // If companies list fails to load (e.g. CORS), still show already-selected companies
+  // coming from `initialData.application.preferences` (each has campus_drive_company_id + company_name).
+  const fallbackCompaniesFromInitial = useMemo(() => {
+    const prefs = initialData?.application?.preferences;
+    if (!Array.isArray(prefs)) return [];
+    return prefs
+      .map((p) => {
+        const id = Number(p?.campus_drive_company_id);
+        if (!Number.isFinite(id) || id <= 0) return null;
+        return {
+          __id: id,
+          __name: p?.company_name || `Company #${id}`,
+          raw: p,
+        };
+      })
+      .filter(Boolean);
+  }, [initialData]);
 
   useEffect(() => {
     if (initialData) {
@@ -31,7 +48,6 @@ export default function StudentForm({
           []
       };
       setFormData(next);
-      setManualPrefText((next.preferences || []).join(", "));
     }
   }, [initialData]);
 
@@ -103,33 +119,70 @@ export default function StudentForm({
     }
   };
 
-  const parseManualPrefs = (text) => {
-    // Accept comma / space separated ids
-    const parts = String(text)
-      .split(/[\s,]+/)
-      .map((p) => p.trim())
-      .filter(Boolean);
-    const nums = parts
-      .map((p) => Number(p))
-      .filter((n) => Number.isFinite(n) && n > 0);
-    // de-dupe while keeping order
-    return Array.from(new Set(nums));
+  const getCompanyId = (company) => {
+    // Backend may return different shapes; normalize to campus_drive_companies.id
+    const raw =
+      company?.campus_drive_company_id ??
+      company?.preference_id ??
+      company?.id ??
+      company?.company_id ??
+      company?.cdc_id;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : 0;
   };
 
-  const handleManualPrefsChange = (text) => {
-    setManualPrefText(text);
-    const prefs = parseManualPrefs(text);
-    setFormData((prev) => ({ ...prev, preferences: prefs }));
-    if (errors.preferences) {
-      setErrors((prev) => ({ ...prev, preferences: "" }));
+  const getCompanyName = (company, fallbackId) => {
+    const base =
+      company?.company_name ||
+      company?.name ||
+      company?.title ||
+      (fallbackId ? `Company #${fallbackId}` : "Company");
+    const room =
+      company?.room_address ||
+      company?.room ||
+      company?.raw?.room_address ||
+      company?.raw?.room ||
+      null;
+    return room ? `${base} (${room})` : base;
+  };
+
+  const normalizedCompanies = (Array.isArray(companies) ? companies : [])
+    .map((c) => {
+      const id = getCompanyId(c);
+      return {
+        __id: id,
+        __name: getCompanyName(c, id),
+        raw: c,
+      };
+    })
+    .filter((c) => c.__id > 0);
+
+  // Merge: API drive companies + fallback selected companies (so edit screen can show names even if list is empty)
+  const availableCompanies = useMemo(() => {
+    const map = new Map();
+    for (const c of normalizedCompanies) {
+      map.set(c.__id, c);
     }
-  };
+    for (const c of fallbackCompaniesFromInitial) {
+      if (!map.has(c.__id)) map.set(c.__id, c);
+    }
+    return Array.from(map.values());
+  }, [normalizedCompanies, fallbackCompaniesFromInitial]);
 
-  const filteredCompanies = companies.filter((company) =>
-    (company.company_name || "")
-      .toLowerCase()
-      .includes(companySearch.toLowerCase())
+  const filteredCompanies = availableCompanies.filter((c) =>
+    (c.__name || "").toLowerCase().includes(companySearch.toLowerCase())
   );
+
+  const selectedCompanyChips = useMemo(() => {
+    const selectedIds = formData.preferences || [];
+    const nameById = new Map(availableCompanies.map((c) => [c.__id, c.__name]));
+    return selectedIds
+      .map((id) => ({
+        id,
+        name: nameById.get(id) || `Company #${id}`,
+      }))
+      .filter((x) => Number.isFinite(Number(x.id)));
+  }, [formData.preferences, availableCompanies]);
 
   // Check if form is completely filled and valid
   const isFormValid = () => {
@@ -137,7 +190,8 @@ export default function StudentForm({
       formData.name.trim() !== "" &&
       validatePhone(formData.phone) &&
       validateEmail(formData.email) &&
-      formData.preferences.length === 6
+      formData.preferences.length >= 1 &&
+      formData.preferences.length <= 6
     );
   };
 
@@ -164,11 +218,13 @@ export default function StudentForm({
       newErrors.email = "Please enter a valid email address";
     }
 
-    // Company validation - exactly 6 companies required
-    if (!formData.preferences || formData.preferences.length !== 6) {
-      newErrors.preferences = companies.length
-        ? "Please select exactly 6 companies"
-        : "Please enter exactly 6 company ids";
+    // Company validation - min 1, max 6 companies required
+    if (
+      !formData.preferences ||
+      formData.preferences.length < 1 ||
+      formData.preferences.length > 6
+    ) {
+      newErrors.preferences = "Please select 1 to 6 companies";
     }
 
     if (Object.keys(newErrors).length > 0) {
@@ -234,65 +290,92 @@ export default function StudentForm({
 
           <div>
             <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: '#333' }}>
-              Company Preferences <span style={{ color: '#666', fontWeight: '400' }}>(Select 6 companies)</span>
+              Company Preferences{" "}
+              <span style={{ color: '#666', fontWeight: '400' }}>(Select up to 6 companies)</span>
             </label>
-            {companies.length ? (
-              <>
-                <input
-                  type="text"
-                  placeholder="Search companies..."
-                  value={companySearch}
-                  onChange={(e) => setCompanySearch(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 14px',
-                    marginBottom: '12px',
-                    border: '2px solid #e0e0e0',
-                    borderRadius: '6px',
-                    fontSize: '14px'
-                  }}
-                />
-                <div className="company-checkboxes">
-                  {filteredCompanies.length === 0 ? (
-                    <div style={{ padding: '12px', color: '#999', textAlign: 'center' }}>
-                      No companies found
-                    </div>
-                  ) : (
-                    filteredCompanies.map((company) => (
-                      <label key={company.id} className="company-checkbox-label">
-                        <input
-                          type="checkbox"
-                          checked={formData.preferences.includes(company.id)}
-                          onChange={() => handleCompanyToggle(company.id)}
-                          disabled={!formData.preferences.includes(company.id) && formData.preferences.length >= 6}
-                        />
-                        <span>{company.company_name || `Company #${company.id}`}</span>
-                      </label>
-                    ))
-                  )}
-                </div>
-              </>
-            ) : (
-              <div>
-                <input
-                  type="text"
-                  placeholder="Enter 6 company ids (e.g. 12, 18, 7, 9, 21, 5)"
-                  value={manualPrefText}
-                  onChange={(e) => handleManualPrefsChange(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "10px 14px",
-                    marginBottom: "12px",
-                    border: "2px solid #e0e0e0",
-                    borderRadius: "6px",
-                    fontSize: "14px",
-                  }}
-                />
-                <div style={{ fontSize: 12, color: "#777", marginTop: -6, marginBottom: 10 }}>
-                  Company list not loaded — you can still register by entering the exact company ids.
-                </div>
+            {selectedCompanyChips.length > 0 && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
+                {selectedCompanyChips.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => handleCompanyToggle(c.id)}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 8,
+                      borderRadius: 999,
+                      border: "1px solid rgba(0,57,91,0.20)",
+                      background: "rgba(0,57,91,0.06)",
+                      padding: "6px 10px",
+                      cursor: "pointer",
+                    }}
+                    title="Click to remove"
+                  >
+                    <span style={{ fontSize: 13, color: "#00395B", fontWeight: 600 }}>{c.name}</span>
+                    <span style={{ fontSize: 12, color: "#00395B" }}>✕</span>
+                  </button>
+                ))}
               </div>
             )}
+            <input
+              type="text"
+              placeholder="Search companies..."
+              value={companySearch}
+              onChange={(e) => setCompanySearch(e.target.value)}
+              style={{
+                width: '100%',
+                padding: '10px 14px',
+                marginBottom: '12px',
+                border: '2px solid #e0e0e0',
+                borderRadius: '6px',
+                fontSize: '14px'
+              }}
+            />
+            <div className="company-checkboxes">
+              {filteredCompanies.length === 0 ? (
+                <div style={{ padding: '12px', color: '#999', textAlign: 'center' }}>
+                  No companies found
+                </div>
+              ) : (
+                filteredCompanies.map((c) => {
+                  const isSelected = formData.preferences.includes(c.__id);
+                  const disable = !isSelected && formData.preferences.length >= 6;
+                  return (
+                    <label
+                      key={c.__id}
+                      className="company-checkbox-label"
+                      style={{ justifyContent: "space-between" }}
+                    >
+                      <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                        <span style={{ fontSize: 14 }}>{c.__name}</span>
+                        {isSelected && (
+                          <span
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 700,
+                              color: "#5B9821",
+                              background: "rgba(91, 152, 33, 0.10)",
+                              border: "1px solid rgba(91, 152, 33, 0.25)",
+                              padding: "2px 8px",
+                              borderRadius: 999,
+                            }}
+                          >
+                            Selected
+                          </span>
+                        )}
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => handleCompanyToggle(c.__id)}
+                        disabled={disable}
+                      />
+                    </label>
+                  );
+                })
+              )}
+            </div>
             <div style={{ marginTop: '8px', fontSize: '13px', color: '#666' }}>
               Selected: {formData.preferences.length} / 6
             </div>

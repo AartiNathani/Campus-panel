@@ -9,15 +9,23 @@ export async function adminLogin({ email, password }) {
 }
 
 export async function getCampusDrives({ status } = {}) {
-  // Production deployment may not include `/admin` folder; keep endpoint without it.
-  return api.get("/campus_drive/get_campus_drives.php", {
+  // Prefer public "live drives" endpoint (commonly used by candidate app).
+  // If server doesn't expose this, callers should handle errors and allow manual drive id.
+  return api.get("/campus_drive/get_live_drives.php", {
     query: status ? { status } : undefined,
   });
 }
 
 export async function getCampusDriveDetails(driveId) {
-  // Production deployment may not include `/admin` folder; keep endpoint without it.
-  return api.get("/campus_drive/get_campus_drive_details.php", {
+  // Drive details + companies list
+  return api.get("/campus_drive/get_drive_details.php", {
+    query: { drive_id: driveId },
+  });
+}
+
+export async function getDriveCompaniesList(driveId) {
+  // Campus-panel public companies list (full list with ids + room info in response)
+  return api.get("/campus_drive/get_drive_companies_list.php", {
     query: { drive_id: driveId },
   });
 }
@@ -51,5 +59,17 @@ export async function updateApplicationStatus({ application_id, status, company_
   // Production deployment may not include `/admin` folder; keep endpoint without it.
   return api.post("/campus_drive/update_application_status.php", {
     body: { application_id, status, company_id },
+  });
+}
+
+export async function markQrPrinted({ application_id, drive_id, sid, c_sid } = {}) {
+  return api.post("/campus_drive/mark_qr_printed.php", {
+    body: { application_id, drive_id, sid, c_sid },
+  });
+}
+
+export async function getQrApplicationDetails({ application_id, t } = {}) {
+  return api.get("/campus_drive/get_qr_application_details.php", {
+    query: { application_id, t },
   });
 }
