@@ -7,6 +7,7 @@ export default function StudentForm({
   isEditMode = false,
   companies = [],
 }) {
+  const isPlacedLocked = Number(initialData?.application?.isPlaced || 0) === 1;
   const [formData, setFormData] = useState({
     name: "",
     phone: "",
@@ -88,6 +89,7 @@ export default function StudentForm({
   };
 
   const handleCompanyToggle = (companyId) => {
+    if (isPlacedLocked) return;
     setFormData(prev => {
       const currentPrefs = prev.preferences || [];
       const isSelected = currentPrefs.includes(companyId);
@@ -146,6 +148,20 @@ export default function StudentForm({
     return room ? `${base} (${room})` : base;
   };
 
+  const getCompanyCapp = (companyLike) => {
+    // companyLike may be:
+    // - normalizedCompanies item: {__id,__name,raw:<api-row>}
+    // - api-row itself (fallbackCompaniesFromInitial uses raw = preference row)
+    const raw =
+      companyLike?.capp ??
+      companyLike?.raw?.capp ??
+      companyLike?.raw?.raw?.capp ??
+      null;
+    if (raw === null || raw === undefined) return null;
+    const s = String(raw).trim();
+    return s === "" ? null : s;
+  };
+
   const normalizedCompanies = (Array.isArray(companies) ? companies : [])
     .map((c) => {
       const id = getCompanyId(c);
@@ -197,6 +213,13 @@ export default function StudentForm({
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (isPlacedLocked) {
+      setErrors((prev) => ({
+        ...prev,
+        preferences: "Student is already placed. Preferences cannot be changed.",
+      }));
+      return;
+    }
     const newErrors = {};
 
     // Name validation
@@ -293,6 +316,21 @@ export default function StudentForm({
               Company Preferences{" "}
               <span style={{ color: '#666', fontWeight: '400' }}>(Select up to 6 companies)</span>
             </label>
+            {isPlacedLocked && (
+              <div
+                style={{
+                  marginBottom: 10,
+                  padding: "10px 12px",
+                  borderRadius: 8,
+                  background: "rgba(239, 68, 68, 0.10)",
+                  border: "1px solid rgba(239, 68, 68, 0.25)",
+                  color: "#b91c1c",
+                  fontWeight: 700,
+                }}
+              >
+                This student is already placed. Editing is disabled.
+              </div>
+            )}
             {selectedCompanyChips.length > 0 && (
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
                 {selectedCompanyChips.map((c) => (
@@ -300,6 +338,7 @@ export default function StudentForm({
                     key={c.id}
                     type="button"
                     onClick={() => handleCompanyToggle(c.id)}
+                    disabled={isPlacedLocked}
                     style={{
                       display: "inline-flex",
                       alignItems: "center",
@@ -308,7 +347,8 @@ export default function StudentForm({
                       border: "1px solid rgba(0,57,91,0.20)",
                       background: "rgba(0,57,91,0.06)",
                       padding: "6px 10px",
-                      cursor: "pointer",
+                      cursor: isPlacedLocked ? "not-allowed" : "pointer",
+                      opacity: isPlacedLocked ? 0.7 : 1,
                     }}
                     title="Click to remove"
                   >
@@ -323,6 +363,7 @@ export default function StudentForm({
               placeholder="Search companies..."
               value={companySearch}
               onChange={(e) => setCompanySearch(e.target.value)}
+              disabled={isPlacedLocked}
               style={{
                 width: '100%',
                 padding: '10px 14px',
@@ -341,6 +382,7 @@ export default function StudentForm({
                 filteredCompanies.map((c) => {
                   const isSelected = formData.preferences.includes(c.__id);
                   const disable = !isSelected && formData.preferences.length >= 6;
+                  const capp = getCompanyCapp(c);
                   return (
                     <label
                       key={c.__id}
@@ -349,6 +391,21 @@ export default function StudentForm({
                     >
                       <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
                         <span style={{ fontSize: 14 }}>{c.__name}</span>
+                        {(capp ?? "0") && (
+                          <span
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 800,
+                              color: "#1f2937",
+                              background: "rgba(31,41,55,0.08)",
+                              border: "1px solid rgba(31,41,55,0.18)",
+                              padding: "2px 8px",
+                              borderRadius: 999,
+                            }}
+                          >
+                            CAPP: {capp ?? "0"}
+                          </span>
+                        )}
                         {isSelected && (
                           <span
                             style={{
@@ -369,7 +426,7 @@ export default function StudentForm({
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => handleCompanyToggle(c.__id)}
-                        disabled={disable}
+                        disabled={disable || isPlacedLocked}
                       />
                     </label>
                   );
@@ -383,7 +440,9 @@ export default function StudentForm({
           </div>
 
           <div style={{ display: 'flex', gap: '12px', marginTop: '8px' }}>
-            <button type="submit">{isEditMode ? "Update" : "Save"}</button>
+            <button type="submit" disabled={isPlacedLocked} style={{ opacity: isPlacedLocked ? 0.7 : 1, cursor: isPlacedLocked ? "not-allowed" : "pointer" }}>
+              {isEditMode ? "Update" : "Save"}
+            </button>
             <button 
               type="button" 
               disabled={!isFormValid()}

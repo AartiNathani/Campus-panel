@@ -1,12 +1,9 @@
 // API base url rules:
 // - If VITE_API_BASE_URL is set -> use it.
-// - In local dev (localhost/127.0.0.1) -> use same-origin `/api` (Vite proxy).
-// - Otherwise (production) -> use `https://jobsahi.com/api`.
-const DEFAULT_BASE_URL =
-  typeof window !== "undefined" &&
-  (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
-    ? "/api"
-    : "https://jobsahi.com/api";
+// - Default -> use same-origin `/api`.
+//   - In local dev: Vite proxies `/api` to jobsahi.com (see `vite.config.js`)
+//   - In production on jobsahi.com: `/api` hits server directly (no CORS)
+const DEFAULT_BASE_URL = "/api";
 
 export function getApiBaseUrl() {
   return import.meta.env.VITE_API_BASE_URL || DEFAULT_BASE_URL;

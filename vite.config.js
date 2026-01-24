@@ -4,18 +4,25 @@ import react from '@vitejs/plugin-react'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
 
-  // Default: use production server as backend in dev (avoids CORS).
-  // If you want local XAMPP backend, set: VITE_PROXY_TARGET=http://localhost
-  const proxyTarget = env.VITE_PROXY_TARGET || 'https://jobsahi.com';
+  // App is deployed under this sub-path on production.
+  // In dev we keep `/` for convenience.
+  const appBase = mode === 'production'
+    ? (env.VITE_APP_BASE || '/campus_panel/campus_verification_panel/')
+    : (env.VITE_APP_BASE || '/');
+
+  // Always use production server as backend (no local/XAMPP).
+  // Local dev uses `/api` which is proxied to jobsahi.com to avoid CORS.
+  const proxyTarget = 'https://jobsahi.com';
 
   return {
     plugins: [react()],
+    base: appBase,
     server: {
       proxy: {
         '/api': {
           target: proxyTarget,
           changeOrigin: true,
-          secure: proxyTarget.startsWith('https://'),
+          secure: true,
         },
       },
     },

@@ -1,0 +1,15 @@
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # App is deployed under: /campus-verification-panel/
+  RewriteBase /campus-verification-panel/
+
+  # If the requested resource exists as a file or directory, serve it directly
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # Otherwise route everything to SPA entry
+  RewriteRule ^ index.html [L]
+</IfModule>
+

@@ -68,8 +68,10 @@ export default function PrintQrModal({ student, onClose, onPrinted }) {
 
   // QR should contain ONLY a URL with id. All details will be fetched after scan.
   const landingUrl = useMemo(() => {
-    const base = import.meta.env.VITE_QR_PUBLIC_BASE_URL || window.location.origin;
-    return `${base.replace(/\/$/, "")}/qr/${payload.application_id}`;
+    const origin = import.meta.env.VITE_QR_PUBLIC_BASE_URL || window.location.origin;
+    // Ensure QR URL includes the deployed sub-path (Vite base).
+    const basePath = import.meta.env.BASE_URL || "/";
+    return `${origin.replace(/\/$/, "")}${basePath}qr?id=${payload.application_id}`;
   }, [payload.application_id]);
 
   const qrUrl = useMemo(() => {

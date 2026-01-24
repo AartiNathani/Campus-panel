@@ -11,6 +11,7 @@ import {
   createCampusStudentProfile,
   getCampusDrives,
   getDriveCompaniesList,
+  helpDeskLogout,
   markQrPrinted,
   searchStudents,
   updateApplicationPreferences,
@@ -34,7 +35,13 @@ export default function CampusPanel() {
   const [printStudent, setPrintStudent] = useState(null);
   const searchAbortRef = useRef(null);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    // Auth is currently disabled; keep this as a simple "Reset" action.
+    try {
+      await helpDeskLogout();
+    } catch (e) {
+      // ignore
+    }
     setAuthToken("");
     setSearchError("");
     setStudents([]);
@@ -47,6 +54,17 @@ export default function CampusPanel() {
     if (!selectedDriveId) return;
     localStorage.setItem("jobsahi_selected_drive_id", String(selectedDriveId));
   }, [selectedDriveId]);
+
+  const refreshCompaniesForDrive = async (driveId) => {
+    const did = Number(driveId || 0);
+    if (!did) return;
+    try {
+      const res = await getDriveCompaniesList(did);
+      if (res?.status) setCompanies(res.data || []);
+    } catch (e) {
+      console.warn("Companies refresh failed:", e?.message || e);
+    }
+  };
 
   // Load drives list (required for correct company list + create/update flows)
   useEffect(() => {
@@ -96,9 +114,12 @@ export default function CampusPanel() {
   };
 
   const handleEditStudent = (student) => {
-    if (student?.application?.drive_id && student.application.drive_id !== selectedDriveId) {
-      setSelectedDriveId(Number(student.application.drive_id));
+    const driveFromStudent = Number(student?.application?.drive_id || selectedDriveId || 0);
+    if (driveFromStudent && driveFromStudent !== Number(selectedDriveId || 0)) {
+      setSelectedDriveId(driveFromStudent);
     }
+    // Pull latest company meta (incl. capp) so UI reflects DB changes without full page refresh
+    refreshCompaniesForDrive(driveFromStudent || selectedDriveId);
     setEditingStudent(student);
   };
 
@@ -107,6 +128,12 @@ export default function CampusPanel() {
 
     const prefs = updatedStudent?.preferences || [];
     const application_id = editingStudent?.application?.application_id;
+    const isPlacedLocked = Number(editingStudent?.application?.isPlaced || 0) === 1;
+
+    if (isPlacedLocked) {
+      setSearchError("Student is already placed. Preferences cannot be changed.");
+      return;
+    }
 
     try {
       // If application exists, use update endpoint (returns names)
@@ -297,6 +324,7 @@ export default function CampusPanel() {
 
   const handleCreateFromSearch = (q) => {
     setCreateInitialData(guessPrefillFromQuery(q));
+    refreshCompaniesForDrive(selectedDriveId);
     setShowForm(true);
   };
 
@@ -338,6 +366,7 @@ export default function CampusPanel() {
       <Sidebar
         onAddStudent={() => {
           setCreateInitialData(null);
+          refreshCompaniesForDrive(selectedDriveId);
           setShowForm(true);
         }}
       />

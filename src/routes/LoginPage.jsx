@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
-import { adminLogin } from "../api/campusDrive";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { helpDeskLogin } from "../api/campusDrive";
 import { getAuthToken } from "../api/client";
 
 export default function LoginPage() {
@@ -8,20 +8,24 @@ export default function LoginPage() {
   const location = useLocation();
   const from = useMemo(() => location.state?.from?.pathname || "/", [location.state]);
 
-  const [email, setEmail] = useState("");
+  const [deskId, setDeskId] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const token = getAuthToken();
+  if (token) return <Navigate to={from} replace />;
 
   const onSubmit = async (e) => {
     e.preventDefault();
     setError("");
     setLoading(true);
     try {
-      const res = await adminLogin({ email: email.trim(), password });
-      if (!res?.status || !getAuthToken()) {
+      const res = await helpDeskLogin({ desk_id: deskId.trim(), password });
+      if (!res?.status || !res?.token) {
         throw new Error(res?.message || "Login failed");
       }
+
       navigate(from, { replace: true });
     } catch (err) {
       setError(err?.data?.message || err?.message || "Login failed");
@@ -37,23 +41,20 @@ export default function LoginPage() {
           <div className="cvp-login-badge">CVP</div>
           <div>
             <div className="cvp-login-title">Campus Verification Panel</div>
-            <div className="cvp-login-subtitle">
-              Admin login required
-            </div>
+            <div className="cvp-login-subtitle">Login required</div>
           </div>
         </div>
 
         <form onSubmit={onSubmit} className="cvp-login-form">
           <label className="cvp-label">
-            Email
+            Desk ID
             <input
               className="cvp-input"
-              type="email"
-              value={email}
+              type="text"
+              value={deskId}
               autoComplete="username"
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@example.com"
-              required
+              onChange={(e) => setDeskId(e.target.value)}
+              placeholder="Enter Desk ID"
             />
           </label>
 
@@ -65,8 +66,7 @@ export default function LoginPage() {
               value={password}
               autoComplete="current-password"
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              required
+              placeholder="Password"
             />
           </label>
 
@@ -80,4 +80,3 @@ export default function LoginPage() {
     </div>
   );
 }
-
