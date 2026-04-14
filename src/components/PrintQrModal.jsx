@@ -6,64 +6,70 @@ function safeString(v) {
 }
 
 export default function PrintQrModal({ student, onClose, onPrinted }) {
-  // ✅ ONLY preference id
-  const prefId = student?.application?.application_preference?.id ?? null;
-
+  // Public API resolves campus_applications.id first (same as edit row); legacy QRs used preference id.
+  const applicationId = student?.application?.application_id ?? null;
+  const preferenceId = student?.application?.application_preference?.id ?? null;
+  const qrLookupId = applicationId ?? preferenceId;
   const [details, setDetails] = useState(null);
+  const [isFetching, setIsFetching] = useState(true);
+  const [qrReady, setQrReady] = useState(false);
+  const [qrLoadError, setQrLoadError] = useState(false);
+  const modalFullName = safeString(
+    student?.user_name ||
+      student?.name ||
+      details?.student?.name ||
+      details?.student?.user_name
+  );
 
   /* =========================
      FETCH DATA
   ========================= */
-useEffect(() => {
-  console.log("PrintQrModal: useEffect triggered");
-  console.log("PrintQrModal: student prop:", student);
-  console.log("PrintQrModal: prefId computed:", prefId);
-
-  if (!prefId) {
-    console.log("No preference ID available for student:", student);
-    return;
-  }
-
-  console.log("Fetching QR details for preference ID:", prefId);
-
-  (async () => {
-    try {
-      console.log("PrintQrModal: Calling getQrApplicationDetails with id:", prefId);
-      const res = await getQrApplicationDetails({ id: prefId });
-      console.log("QR API response:", res);
-      if (res?.status) {
-        setDetails(res.data);
-      } else {
-        console.error("Failed to fetch QR details:", res?.message);
-      }
-    } catch (error) {
-      console.error("Error fetching QR details:", error);
+  useEffect(() => {
+    if (!qrLookupId) {
+      setIsFetching(false);
+      return;
     }
-  })();
-}, [prefId, student]);
 
+    (async () => {
+      setIsFetching(true);
+      try {
+        const res = await getQrApplicationDetails({ id: qrLookupId });
+        if (res?.status) {
+          setDetails(res.data);
+        } else {
+          console.error("Failed to fetch QR details:", res?.message);
+        }
+      } catch (error) {
+        console.error("Error fetching QR details:", error);
+      } finally {
+        setIsFetching(false);
+      }
+    })();
+  }, [qrLookupId]);
 
   /* =========================
      PAYLOAD
   ========================= */
   const payload = useMemo(() => {
     return {
-      id: prefId,
+      id: qrLookupId,
+      application_id: applicationId ?? details?.application_id ?? null,
       drive_id: details?.drive_id ?? null,
       student: details?.student ?? {},
       status: details?.status ?? null,
       isPlaced: details?.isPlaced ?? 0,
       preferences: details?.preferences ?? [],
     };
-  }, [details, prefId]);
+  }, [details, qrLookupId, applicationId]);
 
   /* =========================
-     QR URL
+     QR URL (?id=campus_applications.id when possible)
   ========================= */
   const landingUrl = useMemo(() => {
-    const origin = import.meta.env.VITE_QR_PUBLIC_BASE_URL || window.location.origin;
-    const basePath = import.meta.env.BASE_URL || "/";
-    return `${origin.replace(/\/$/, "")}${basePath}qr?id=${payload.id}`;
+    const origin =
+      import.meta.env.VITE_QR_PUBLIC_BASE_URL || window.location.origin;
+    const basePath = (import.meta.env.BASE_URL || "/").replace(/\/?$/, "/");
+    return `${origin.replace(/\/$/, "")}${basePath}?id=${payload.id}`;
   }, [payload.id]);
 
   const qrUrl = useMemo(() => {
@@ -72,13 +78,24 @@ useEffect(() => {
     )}`;
   }, [landingUrl]);
 
+  useEffect(() => {
+    setQrReady(false);
+    setQrLoadError(false);
+  }, [qrUrl]);
+
   /* =========================
-     PRINT
+     PRINT FUNCTION
   ========================= */
   const handlePrint = () => {
     onPrinted?.(payload);
+    const fullName = safeString(
+      payload.student?.name ||
+      payload.student?.user_name ||
+      student?.user_name ||
+      student?.name
+    );
 
-    const win = window.open("", "_blank", "width=800,height=900");
+    const win = window.open("", "_blank", "width=700,height=700");
     if (!win) return;
 
     win.document.write(`
@@ -88,31 +105,151 @@ useEffect(() => {
           <title>QR Code for ${safeString(payload.student?.name)}</title>
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
+          <style>
+            @page {
+              margin: 0;
+              size: auto;
+            }
+
+            html, body {
+              margin: 0;
+              padding: 0;
+              width: 100%;
+            }
+
+            body {
+              font-family: Arial, sans-serif;
+              text-align: center;
+              background: #fff;
+            }
+
+            img {
+              display: block;
+              margin: 0 auto;
+              border: none;
+              outline: none;
+              box-shadow: none;
+            }
+
+            .full-name {
+              margin-top: 6px;
+              width: 240px;
+              margin-left: auto;
+              margin-right: auto;
+              font-size: 24px;
+              font-weight: 700;
+              line-height: 1.2;
+              color: #000;
+              text-align: center;
+              white-space: nowrap;
+              overflow: hidden;
+            }
+          </style>
         </head>
-        <body style="font-family:Arial;padding:24px;margin:0;background:#fff">
-          <h2 style="margin:0 0 12px 0">${safeString(payload.student?.name)}</h2>
-          <p style="margin:0 0 16px 0">Campus Verification Panel</p>
-          <img src="${qrUrl}" width="240" height="240" style="display:block;border:1px solid #ddd" />
+        <body>
+          <img id="print-qr-img" src="${qrUrl}" width="240" height="240" />
+          <div id="print-full-name" class="full-name">${fullName}</div>
           <script>
-            setTimeout(()=>{window.print();window.close()},150);
+            const img = document.getElementById('print-qr-img');
+            const fullNameEl = document.getElementById('print-full-name');
+            let printed = false;
+
+            function fitNameToWidth() {
+              if (!fullNameEl) return;
+              const max = 25;
+              const min = 12;
+              let size = max;
+              fullNameEl.style.fontSize = size + 'px';
+              while (size > min && fullNameEl.scrollWidth > fullNameEl.clientWidth) {
+                size -= 1;
+                fullNameEl.style.fontSize = size + 'px';
+              }
+            }
+
+            function doPrint() {
+              if (printed) return;
+              printed = true;
+              fitNameToWidth();
+              setTimeout(() => {
+                window.print();
+                window.close();
+              }, 80);
+            }
+
+            if (img && img.complete) {
+              doPrint();
+            } else if (img) {
+              img.addEventListener('load', doPrint);
+              img.addEventListener('error', doPrint);
+              // Fallback: don't hang forever if image server is slow.
+              setTimeout(doPrint, 2500);
+            } else {
+              doPrint();
+            }
           </script>
         </body>
       </html>
     `);
+
     win.document.close();
   };
 
   return (
     <>
-      <div className="modal-backdrop" onClick={onClose} />
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h3>Print QR</h3>
+      <div className="modal-backdrop qr-modal-backdrop" onClick={onClose}>
+        <div className="qr-modal-card" onClick={(e) => e.stopPropagation()}>
+          <div className="qr-modal-body">
+            {!qrLookupId && (
+              <div className="qr-loader-wrap">
+                <div className="qr-loader-text" style={{ color: "#b00020" }}>
+                  No application on this drive — save the student application first, then print QR.
+                </div>
+              </div>
+            )}
+            {qrLookupId && qrLoadError ? (
+              <div className="qr-loader-wrap">
+                <div className="qr-loader-text">Error loading QR</div>
+              </div>
+            ) : qrLookupId ? (
+              <>
+                {!qrReady && (
+                  <div className="qr-loader-wrap">
+                    <div className="qr-loader" />
+                    <div className="qr-loader-text">Generating QR...</div>
+                  </div>
+                )}
+                <img
+                  className="qr-image"
+                  src={qrUrl}
+                  width={240}
+                  height={240}
+                  onLoad={() => {
+                    setQrReady(true);
+                    setQrLoadError(false);
+                  }}
+                  onError={() => {
+                    setQrLoadError(true);
+                  }}
+                  style={{ display: qrReady ? "block" : "none" }}
+                  alt="Student QR"
+                />
+                {qrReady && modalFullName && (
+                  <div className="qr-preview-name">{modalFullName}</div>
+                )}
+              </>
+            ) : null}
+          </div>
 
-        <img src={qrUrl} width={240} />
-
-        <div style={{ marginTop: 12 }}>
-          <button onClick={handlePrint}>Print</button>
-          <button onClick={onClose}>Close</button>
+          <div className="qr-modal-footer">
+            <button className="qr-btn qr-btn-close" onClick={onClose}>Close</button>
+            <button
+              className="qr-btn qr-btn-print"
+              onClick={handlePrint}
+              disabled={!qrReady || !qrLookupId}
+            >
+              Print
+            </button>
+          </div>
         </div>
       </div>
     </>

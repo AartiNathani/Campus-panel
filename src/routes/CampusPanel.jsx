@@ -1,5 +1,3 @@
-import Sidebar from "../components/Sidebar";
-import DashboardCards from "../components/DashboardCards";
 import StudentTable from "../components/StudentTable";
 import StudentForm from "../components/StudentForm";
 import PrintQrModal from "../components/PrintQrModal";
@@ -33,10 +31,14 @@ export default function CampusPanel() {
   const [searchError, setSearchError] = useState("");
   const [lastQuery, setLastQuery] = useState("");
   const [printStudent, setPrintStudent] = useState(null);
+  const [isDriveMenuOpen, setIsDriveMenuOpen] = useState(false);
+  const [driveQuery, setDriveQuery] = useState("");
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
   const searchAbortRef = useRef(null);
+  const driveMenuRef = useRef(null);
 
   const handleLogout = async () => {
-    // Auth is currently disabled; keep this as a simple "Reset" action.
+    // Clears help-desk token; RequireAuth in App.jsx will send user to /login.
     try {
       await helpDeskLogout();
     } catch (e) {
@@ -55,6 +57,17 @@ export default function CampusPanel() {
     localStorage.setItem("jobsahi_selected_drive_id", String(selectedDriveId));
   }, [selectedDriveId]);
 
+  useEffect(() => {
+    const handleOutsideClick = (event) => {
+      if (!driveMenuRef.current) return;
+      if (!driveMenuRef.current.contains(event.target)) {
+        setIsDriveMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
+
   const refreshCompaniesForDrive = async (driveId) => {
     const did = Number(driveId || 0);
     if (!did) return;
@@ -70,6 +83,7 @@ export default function CampusPanel() {
   useEffect(() => {
     (async () => {
       try {
+        setIsInitialLoading(true);
         const res = await getCampusDrives();
         if (res?.status) {
           const list = res.data || [];
@@ -83,29 +97,15 @@ export default function CampusPanel() {
       } catch (e) {
         console.error(e);
         setDrives([]);
+      } finally {
+        setIsInitialLoading(false);
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Companies list for checkboxes (works for edit + new student create)
-  useEffect(() => {
-    if (!selectedDriveId) return;
-    (async () => {
-      try {
-        const res = await getDriveCompaniesList(selectedDriveId);
-        if (res?.status) {
-          setCompanies(res.data || []);
-        } else {
-          setCompanies([]);
-        }
-      } catch (e) {
-        // keep console clean for expected 404s on some servers
-        console.warn("Companies list fetch failed:", e?.message || e);
-        setCompanies([]);
-      }
-    })();
-  }, [selectedDriveId]);
+  // NOTE: companies are fetched lazily only when opening add/edit forms.
+  // This avoids an unnecessary API call on initial page load.
 
   const handleAddStudent = (newStudent) => {
     // Kept for backwards compatibility; new flow uses async API below.
@@ -216,20 +216,36 @@ export default function CampusPanel() {
     setCreateInitialData(null);
   };
 
-  const allCount = students.length;
-  const selectedCount = useMemo(
-    () => students.filter((s) => s.application?.status === "selected").length,
-    [students]
+  const selectedDrive = drives.find((d) => Number(d.id) === Number(selectedDriveId));
+  const driveTotalApplications = Number(
+    selectedDrive?.total_applications ??
+      selectedDrive?.total_application ??
+      selectedDrive?.total_students ??
+      selectedDrive?.applications_count ??
+      NaN
   );
-  const rejectedCount = useMemo(
-    () => students.filter((s) => s.application?.status === "rejected").length,
-    [students]
+  const allCount = Number.isFinite(driveTotalApplications)
+    ? driveTotalApplications
+    : students.length;
+  const driveTotalPrints = Number(
+    selectedDrive?.total_prints ??
+      selectedDrive?.total_qr_prints ??
+      selectedDrive?.printed_count ??
+      NaN
   );
+  const totalPrintedCount = Number.isFinite(driveTotalPrints)
+    ? driveTotalPrints
+    : students.filter((s) => Number(s?.application?.qr_printed || 0) === 1).length;
 
   const handleSearch = async (q) => {
     if (!q) {
       setStudents([]);
       setSearchError("");
+      return;
+    }
+    if (!selectedDriveId) {
+      setStudents([]);
+      setSearchError("Please select a drive/campus first.");
       return;
     }
     setLastQuery(q);
@@ -242,14 +258,54 @@ export default function CampusPanel() {
     setIsSearching(true);
     setSearchError("");
     try {
-      const res = await searchStudents({
-        q,
-        driveId: selectedDriveId || undefined,
-        limit: 20,
-        signal: controller.signal,
-      });
-      if (res?.status) {
-        const rows = res.data || [];
+      const runSearch = async (queryText) =>
+        searchStudents({
+          q: queryText,
+          driveId: selectedDriveId,
+          limit: 50,
+          signal: controller.signal,
+        });
+
+      const baseRes = await runSearch(q);
+      if (baseRes?.status) {
+        let mergedRows = baseRes.data || [];
+
+        // Fallback for strict/case-sensitive backends:
+        // retry with lowercase/uppercase + wildcard variants and merge rows.
+        if (mergedRows.length === 0 && /[a-zA-Z]/.test(q)) {
+          const parts = String(q).trim().split(/\s+/).filter(Boolean);
+          const firstToken = parts[0] || "";
+          const variants = [q.toLowerCase(), q.toUpperCase(), `%${q}%`, `${q}%`, firstToken, `${firstToken}%`].filter(
+            (v, i, arr) => v !== q && arr.indexOf(v) === i
+          );
+          for (const variant of variants) {
+            const retryRes = await runSearch(variant);
+            if (retryRes?.status && Array.isArray(retryRes.data)) {
+              mergedRows = mergedRows.concat(retryRes.data);
+            }
+          }
+        }
+
+        const dedupedRows = [];
+        const seen = new Set();
+        for (const row of mergedRows) {
+          const key = String(row?.application?.application_id || `${row?.user_id ?? "c"}-${row?.student_id ?? ""}`);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          dedupedRows.push(row);
+        }
+
+        // Strict drive filter when drive_id is available in payload.
+        // Some backends omit drive_id in search rows but already apply drive_id server-side.
+        const rowsWithDriveMeta = dedupedRows.filter((row) =>
+          Number.isFinite(Number(row?.application?.drive_id ?? row?.drive_id))
+        );
+        const rows =
+          rowsWithDriveMeta.length > 0
+            ? dedupedRows.filter(
+                (row) => Number(row?.application?.drive_id ?? row?.drive_id ?? 0) === Number(selectedDriveId)
+              )
+            : dedupedRows;
         setStudents(rows);
         if (rows.length === 0) {
           // user-friendly message (not a technical error)
@@ -258,8 +314,8 @@ export default function CampusPanel() {
       } else {
         setStudents([]);
         // Hide technical backend errors from UI (keep console for debugging)
-        if (res?.message && res.message !== "Non-JSON response") {
-          console.warn("Search failed:", res);
+        if (baseRes?.message && baseRes.message !== "Non-JSON response") {
+          console.warn("Search failed:", baseRes);
         }
         setSearchError("");
       }
@@ -364,78 +420,142 @@ export default function CampusPanel() {
     }
   };
 
+  const formatDriveLabel = (drive) => {
+    const rawTitle = String(drive?.title || drive?.name || drive?.drive_name || drive?.status || "").trim();
+    return rawTitle.replace(/\s*\|\s*/g, " • ");
+  };
+
+  const selectedDriveLabel = selectedDrive ? formatDriveLabel(selectedDrive) : "Select drive";
+  const filteredDrives = useMemo(() => {
+    const q = driveQuery.trim().toLowerCase();
+    if (!q) return drives;
+    return drives.filter((d) =>
+      String(d.title || d.name || d.drive_name || d.status || "")
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [drives, driveQuery]);
+
   return (
-    <div className="layout">
-      <Sidebar
-        onAddStudent={() => {
-          setCreateInitialData(null);
-          refreshCompaniesForDrive(selectedDriveId);
-          setShowForm(true);
-        }}
-        onHelpDesk={() => {
-          navigate("/helpdesk");
-        }}
-      />
-      <div className="content">
-        <div
-          style={{
-            display: "flex",
-            gap: 12,
-            alignItems: "center",
-            justifyContent: "space-between",
-            marginBottom: 14,
-            flexWrap: "wrap",
-          }}
-        >
-          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-            <div style={{ fontWeight: 600, color: "#00395B" }}>Drive:</div>
-            <select
-              value={selectedDriveId || ""}
-              onChange={(e) => setSelectedDriveId(Number(e.target.value) || 0)}
-              style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid #ddd" }}
-            >
-              <option value="">Select drive</option>
-              {drives.map((d) => (
-                <option key={d.id} value={d.id}>
-                  #{d.id} {d.title || d.name || d.drive_name || d.status || ""}
-                </option>
-              ))}
-            </select>
-            {!drives.length && (
-              <input
-                type="number"
-                inputMode="numeric"
-                placeholder="Enter drive id"
-                value={selectedDriveId || ""}
-                onChange={(e) => setSelectedDriveId(Number(e.target.value) || 0)}
-                style={{
-                  padding: "8px 10px",
-                  borderRadius: 6,
-                  border: "1px solid #ddd",
-                  width: 160,
-                }}
-              />
-            )}
+    <div className="panel-page">
+      <div className="panel-topbar">
+        <div className="panel-topbar-content">
+          <div>
+            <h1>Campus Verification</h1>
+            <p>QR Generate</p>
           </div>
-          <button onClick={handleLogout} style={{ background: "#eee", color: "#333" }}>
+          <button className="panel-logout-btn topbar-logout-btn" onClick={handleLogout}>
             Logout
           </button>
         </div>
-        <DashboardCards 
-          allCount={allCount}
-          selectedCount={selectedCount}
-          rejectedCount={rejectedCount}
-        />
-        <StudentTable 
-          students={students} 
-          onEdit={handleEditStudent}
-          onStatusChange={handleStatusChange}
-          onSearch={handleSearch}
-          onCreateFromSearch={handleCreateFromSearch}
-          onPrintQr={handlePrintQr}
-          isSearching={isSearching}
-          searchError={searchError}
-        />
+      </div>
+      <div className="content panel-main-content">
+        {isInitialLoading ? (
+          <div className="panel-loading-wrap">
+            <div className="panel-loader" />
+            <div className="panel-loading-text">Loading...</div>
+          </div>
+        ) : (
+          <>
+        <div className="panel-header">
+          <div className="drive-picker">
+            <label className="drive-label" htmlFor="drive-select">
+              Select Drive
+            </label>
+            <div className="drive-control-row" ref={driveMenuRef}>
+              <button
+                type="button"
+                id="drive-select"
+                className="drive-select custom-drive-trigger"
+                onClick={() => setIsDriveMenuOpen((v) => !v)}
+                title={selectedDriveLabel}
+              >
+                {selectedDrive ? (
+                  <span className="drive-trigger-text">
+                    <span className="drive-id-badge">Drive {selectedDrive.id}</span>
+                    <span className="drive-title-text">{selectedDriveLabel}</span>
+                  </span>
+                ) : (
+                  <span className="drive-trigger-text">Select drive</span>
+                )}
+              </button>
+              {isDriveMenuOpen && (
+                <div className="drive-menu">
+                  <div className="drive-menu-search-wrap">
+                    <svg
+                      className="drive-menu-search-icon"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      aria-hidden="true"
+                    >
+                      <circle cx="11" cy="11" r="7" />
+                      <line x1="16.65" y1="16.65" x2="21" y2="21" />
+                    </svg>
+                    <input
+                      type="text"
+                      className="drive-menu-search"
+                      placeholder="Search drive..."
+                      value={driveQuery}
+                      onChange={(e) => setDriveQuery(e.target.value)}
+                    />
+                  </div>
+                  <div className="drive-menu-list">
+                    {filteredDrives.length === 0 ? (
+                      <div className="drive-menu-empty">No drive found</div>
+                    ) : (
+                      filteredDrives.map((d) => (
+                        <button
+                          type="button"
+                          key={d.id}
+                          className={`drive-menu-item ${Number(d.id) === Number(selectedDriveId) ? "active" : ""}`}
+                          onClick={() => {
+                            setSelectedDriveId(Number(d.id) || 0);
+                            setIsDriveMenuOpen(false);
+                          }}
+                          title={String(d.title || d.name || d.drive_name || d.status || "")}
+                        >
+                          <span className="drive-menu-item-content">
+                            <span className="drive-id-badge">Drive {d.id}</span>
+                            <span className="drive-title-text">{formatDriveLabel(d)}</span>
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+              {!drives.length && (
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  placeholder="Enter drive id"
+                  value={selectedDriveId || ""}
+                  onChange={(e) => setSelectedDriveId(Number(e.target.value) || 0)}
+                  className="drive-id-input"
+                />
+              )}
+            </div>
+            <div className="drive-hints-row">
+              <div className="drive-hint">Total Applications: {allCount}</div>
+              <div className="drive-hint">Total Prints: {totalPrintedCount}</div>
+            </div>
+          </div>
+        </div>
+        <div className="main-surface">
+          <StudentTable 
+            students={students} 
+            onEdit={handleEditStudent}
+            onSearch={handleSearch}
+            onCreateFromSearch={handleCreateFromSearch}
+            onPrintQr={handlePrintQr}
+            isSearching={isSearching}
+            searchError={searchError}
+          />
+        </div>
+          </>
+        )}
       </div>
       {showForm && (
         <StudentForm 

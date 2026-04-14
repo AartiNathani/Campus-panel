@@ -109,9 +109,10 @@ export async function verifyPanelToken() {
 }
 
 export async function getCampusDrives({ status } = {}) {
-  // Prefer public "live drives" endpoint (commonly used by candidate app).
-  // If server doesn't expose this, callers should handle errors and allow manual drive id.
-  return cdGet("/get_live_drives.php", {
+  // Primary: jobsahi-API exposes get_campus_drives.php (already in this repo).
+  // If a deployment uses a different name (e.g. get_live_drives.php), callers can
+  // extend this helper, but for now we call the existing backend endpoint.
+  return cdGet("/get_campus_drives.php", {
     query: status ? { status } : undefined,
   });
 }
@@ -130,18 +131,14 @@ export async function getDriveCompaniesList(driveId) {
   });
 }
 
-export async function searchStudents({ q, driveId, limit = 20, signal }) {
-  console.log("API: searchStudents called with:", { q, driveId, limit });
+export async function searchStudents({ q, driveId, limit = 50, signal }) {
   try {
-    const result = await cdGet("/search_student_applications.php", {
+    return await cdGet("/search_student_applications.php", {
       query: { q, drive_id: driveId, limit },
       signal,
     });
-    console.log("API: searchStudents result:", result);
-    return result;
-  } catch (error) {
-    console.error("API: searchStudents error:", error);
-    throw error;
+  } catch (e) {
+    throw e;
   }
 }
 
@@ -177,15 +174,11 @@ export async function markQrPrinted({ application_id, drive_id, sid, c_sid } = {
 }
 
 export async function getQrApplicationDetails({ id, t } = {}) {
-  console.log("API: getQrApplicationDetails called with:", { id, t });
   try {
-    const result = await cdGet("/get_qr_application_details.php", {
+    return await cdGet("/get_qr_application_details.php", {
       query: { id, t },
     });
-    console.log("API: getQrApplicationDetails result:", result);
-    return result;
-  } catch (error) {
-    console.error("API: getQrApplicationDetails error:", error);
-    throw error;
+  } catch (e) {
+    throw e;
   }
 }

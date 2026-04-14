@@ -1,8 +1,8 @@
 <IfModule mod_rewrite.c>
   RewriteEngine On
 
-  # App is deployed under: /campus-verification-panel/
-  RewriteBase /campus-verification-panel/
+  # Must match Vite production base (vite.config.js / VITE_APP_BASE).
+  RewriteBase /campus_panel/campus_verification_panel/
 
   # If the requested resource exists as a file or directory, serve it directly
   RewriteCond %{REQUEST_FILENAME} -f [OR]

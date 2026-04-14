@@ -1,17 +1,9 @@
-export default function DashboardCards({ allCount = 0, selectedCount = 0, rejectedCount = 0 }) {
+export default function DashboardCards({ allCount = 0 }) {
   return (
     <div className="cards">
       <div className="card">
-        <div>All Students</div>
+        <div>Total Applications</div>
         <strong>{allCount}</strong>
-      </div>
-      <div className="card">
-        <div>Selected</div>
-        <strong>{selectedCount}</strong>
-      </div>
-      <div className="card">
-        <div>Rejected</div>
-        <strong>{rejectedCount}</strong>
       </div>
     </div>
   );
