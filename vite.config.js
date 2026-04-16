@@ -13,6 +13,7 @@ export default defineConfig(({ mode }) => {
   // Always use production server as backend (no local/XAMPP).
   // Local dev uses `/api` which is proxied to jobsahi.com to avoid CORS.
   const proxyTarget = 'https://jobsahi.com';
+  // const proxyTarget = 'https://magenta-buffalo-115920.hostingersite.com';
 
   return {
     plugins: [react()],

@@ -58,6 +58,12 @@ export default function CampusPanel() {
   }, [selectedDriveId]);
 
   useEffect(() => {
+  if (selectedDriveId && lastQuery) {
+    handleSearch(lastQuery);
+  }
+}, [selectedDriveId]);
+
+  useEffect(() => {
     const handleOutsideClick = (event) => {
       if (!driveMenuRef.current) return;
       if (!driveMenuRef.current.contains(event.target)) {
